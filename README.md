@@ -33,14 +33,24 @@ mapeada por calibração de 4 cantos e suavizada com filtro One Euro.
 | ✋ mão aberta apontando | mira/cursor — **nunca clica** por ficar parada |
 | ✊ mão fechada segurada **1 segundo** | **clique** (confirmar em menu), com anel na preview; abrir cancela |
 | ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
-| 🤏 pinça polegar+indicador | **atirar** rápido no jogo (clique esquerdo) |
+| 👉 mão em sinal de arma pra frente | **mira** pela ponta do indicador |
+| 🔫 recuo: flick rápido da mão-arma pra cima | **atirar** imediato (clique esquerdo), rearma ao voltar à mira |
+| 🤏 pinça polegar+indicador | **atirar** rápido reserva (clique esquerdo) |
 | ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
 | 👍 joinha segurado | Start (tecla 1) |
 | ✌ "V" segurado | Coin (tecla 5) |
 
-> **Punho x pinça:** o punho de 1 segundo é clique de **menu/confirmar**
+> **Tiro:** faça a **mão-arma** 👉 (indicador apontando, polegar pra
+> cima tipo martelo) pra mirar e dê o **flick pra cima** 🔫, como o
+> recuo do tiro — atira na hora e rearma quando a mão volta à mira.
+> A **pinça** 🤏 continua como tiro reserva. Escolha em
+> `--shoot-mode both|recoil|pinch` (padrão `both`) e ajuste a
+> sensibilidade do flick com `--recoil-speed` (padrão 1.1 telas/s;
+> menor = mais sensível).
+>
+> **Punho x tiro:** o punho de 1 segundo é clique de **menu/confirmar**
 > (igual aos jogos: mão aberta só aponta, fechar e segurar clica).
-> Dentro do jogo quem atira é a **pinça**, rápida, sem esperar 1s.
+> Dentro do jogo quem atira é o **recuo/pinça**, rápido, sem esperar 1s.
 > Quem quiser punho pra tudo: `--fist-mode all` (ou
 > `"gestures": {"fist_mode": "all"}` no config) desliga a pinça e o
 > punho vira o único clique/tiro. `--fist-mode off` desliga o punho.

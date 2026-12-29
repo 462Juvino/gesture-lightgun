@@ -7,13 +7,19 @@ Padrão igual ao dos jogos de câmera do Rafael:
 - ✋ mão aberta apontando = mira/cursor, NUNCA clica por ficar parada
 - ✊ punho segurado 1s = CLICK (confirmar em menu), abrir cancela
 - ✊⬆ punho levantado pra cima segurado = BACK (Esc/voltar)
-- SHOOT   pinça polegar+indicador — tiro RÁPIDO no jogo, sem esperar 1s
+- 👉 mão em sinal de arma pra frente (indicador estendido, polegar pra
+  cima tipo martelo, resto dobrado) = MIRA pela ponta do indicador
+- 🔫 RECUO: flick rápido da mão-arma pra cima (como o coice do tiro,
+  polegar abaixando) = SHOOT imediato, rearma ao voltar pra mira
+- SHOOT   pinça polegar+indicador — tiro RÁPIDO reserva, sem esperar 1s
+  (gestures.shoot_mode: "both" padrão | "recoil" só recuo | "pinch")
 - RELOAD  mão aberta descendo rápido (swipe para baixo)
 - START   "joinha" segurado · COIN sinal de "V" segurado
 
-Punho 1s é clique de menu/confirmação; dentro do jogo quem atira é a
-pinça. Quem quiser punho pra tudo usa gestures.fist_mode="all" no
-config (a pinça desliga e o punho vira o único clique/tiro).
+Punho 1s é clique de menu/confirmação; dentro do jogo quem atira é o
+recuo da mão-arma (e/ou a pinça, conforme shoot_mode). Quem quiser
+punho pra tudo usa gestures.fist_mode="all" no config (a pinça desliga
+e o punho vira o único clique/tiro).
 
 A mira (ponto contínuo) é calculada fora daqui; esta classe só decide os
 eventos. Teclas de reserva (1 = start, 5 = coin) ficam na janela de preview.
@@ -100,8 +106,26 @@ def is_v_sign(lm: list[Point]) -> bool:
     return f["index"] and f["middle"] and not f["ring"] and not f["pinky"]
 
 
+def is_gun_hand(lm: list[Point]) -> bool:
+    """👉 Mão-arma: indicador estendido apontando, médio/anelar/mínimo
+    dobrados e polegar pra cima, tipo martelo da arma.
+
+    O polegar "pra cima" é medido em relação à base do indicador, com
+    folga: no recuo ele abaixa, e a forma precisa continuar valendo no
+    quadro do flick (a máquina também aceita o quadro anterior)."""
+    f = fingers_state(lm)
+    if not f["index"] or f["middle"] or f["ring"] or f["pinky"]:
+        return False
+    size = hand_size(lm)
+    thumb_up = lm[THUMB_TIP][1] < lm[INDEX_MCP][1] + 0.35 * size
+    thumb_out = _dist(lm[THUMB_TIP], lm[INDEX_MCP]) > 0.35 * size
+    return thumb_up and thumb_out
+
+
 def hand_state(lm: list[Point]) -> str:
-    """Estado pra preview: 'open' ✋, 'fist' ✊ ou 'other'."""
+    """Estado pra preview: 'gun' 👉, 'open' ✋, 'fist' ✊ ou 'other'."""
+    if is_gun_hand(lm):
+        return "gun"
     if is_fist(lm) or is_thumbs_up(lm):
         return "fist"
     if is_open_hand(lm):
@@ -121,6 +145,9 @@ class GestureConfig:
     fist_click_s: float = 1.0    # ✊ punho segurado = clique (padrão jogos)
     fist_mode: str = "menu"      # menu | all (punho=tudo, sem pinça) | off
     fist_back_max_y: float = 0.32  # punho acima disso (y menor) = voltar
+    shoot_mode: str = "both"     # both | recoil (só mão-arma) | pinch
+    recoil_speed: float = 1.1    # telas/segundo p/ cima = flick do recuo
+    recoil_rearm_speed: float = 0.35  # abaixo disso a mão "voltou à mira"
 
 
 @dataclass
@@ -132,6 +159,9 @@ class GestureMachine:
     _last_hold_event: float = -1e9
     _prev_palm: Point | None = None
     _prev_t: float | None = None
+    _prev_index: Point | None = None
+    _prev_gun: bool = False
+    _recoil_armed: bool = True
     _hold_kind: GestureEvent | None = None
     _hold_since: float | None = None
     _hold_fired: bool = False
@@ -161,14 +191,40 @@ class GestureMachine:
         if lm is None:
             self._prev_palm = None
             self._prev_t = None
+            self._prev_index = None
+            self._prev_gun = False
+            self._recoil_armed = True
             self._hold_kind = None
             self._hold_since = None
             return events
 
-        # --- Tiro: pinça com histerese + trava anti-repetição ---
+        gun = is_gun_hand(lm)
+        # Velocidade vertical da ponta do indicador (y menor = subindo).
+        index_vy = None
+        if self._prev_index is not None and self._prev_t is not None:
+            dt = t - self._prev_t
+            if dt > 0:
+                index_vy = (lm[INDEX_TIP][1] - self._prev_index[1]) / dt
+
+        # --- Tiro 1: 🔫 recuo da mão-arma (flick rápido pra cima) ---
+        # Vale a forma de arma neste quadro OU no anterior: no flick o
+        # polegar abaixa (martelo) e a forma pode "quebrar" no meio.
+        if self.cfg.shoot_mode in ("both", "recoil"):
+            if index_vy is not None and index_vy > -self.cfg.recoil_rearm_speed:
+                self._recoil_armed = True  # mão voltou à posição de mira
+            if (index_vy is not None and (gun or self._prev_gun)
+                    and index_vy < -self.cfg.recoil_speed
+                    and self._recoil_armed
+                    and t - self._last_shoot >= self.cfg.shoot_cooldown_s):
+                events.append(GestureEvent.SHOOT)
+                self._recoil_armed = False
+                self._last_shoot = t
+
+        # --- Tiro 2: pinça com histerese + trava anti-repetição ---
         ratio = pinch_ratio(lm)
-        if is_fist(lm) or self.cfg.fist_mode == "all":
-            pass  # punho não atira por pinça; fist_mode=all desliga pinça
+        if (is_fist(lm) or gun or self.cfg.fist_mode == "all"
+                or self.cfg.shoot_mode == "recoil"):
+            pass  # punho/mão-arma não atiram por pinça
         elif ratio > self.cfg.pinch_off:
             self._pinch_armed = True
         elif (ratio < self.cfg.pinch_on and self._pinch_armed
@@ -188,6 +244,7 @@ class GestureMachine:
                     events.append(GestureEvent.RELOAD)
                     self._last_reload = t
         self._prev_palm, self._prev_t = palm, t
+        self._prev_index, self._prev_gun = lm[INDEX_TIP], gun
 
         # --- Gestos segurados: ✊ clique, ✊⬆ voltar, joinha, V ---
         kind = None

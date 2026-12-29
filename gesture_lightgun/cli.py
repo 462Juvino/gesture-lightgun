@@ -34,6 +34,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fist-mode", choices=["menu", "all", "off"],
                    help="punho: menu=clique de menu (pinça atira), "
                         "all=punho pra tudo, off=sem punho")
+    p.add_argument("--shoot-mode", choices=["both", "recoil", "pinch"],
+                   help="tiro: both=recuo da mão-arma + pinça (padrão), "
+                        "recoil=só flick da mão-arma, pinch=só pinça")
+    p.add_argument("--recoil-speed", type=float,
+                   help="sensibilidade do recuo: velocidade mínima do "
+                        "flick pra cima, em telas/s (padrão 1.1; menor "
+                        "= mais sensível)")
     return p
 
 
@@ -60,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
         cfg.model_path = args.model
     if args.fist_mode:
         cfg.gestures.fist_mode = args.fist_mode
+    if args.shoot_mode:
+        cfg.gestures.shoot_mode = args.shoot_mode
+    if args.recoil_speed:
+        cfg.gestures.recoil_speed = args.recoil_speed
 
     from .app import run
     try:

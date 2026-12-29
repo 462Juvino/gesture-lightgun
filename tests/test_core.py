@@ -15,12 +15,12 @@ from gesture_lightgun.calibration import Calibration
 from gesture_lightgun.config import Config
 from gesture_lightgun.gestures import (GestureConfig, GestureEvent,
                                        GestureMachine, hand_state,
-                                       pinch_ratio)
+                                       is_gun_hand, pinch_ratio)
 from gesture_lightgun.smoothing import AimSmoother, OneEuroFilter
 
 
 def make_hand(pinch=False, fist=False, thumbs_up=False, v_sign=False,
-              dy=0.0):
+              gun=False, dy=0.0):
     """Mão sintética: pulso embaixo, dedos para cima (y menor = cima)."""
     lm = [(0.5, 0.8)] * 21
     lm[0] = (0.5, 0.8)                      # pulso
@@ -45,6 +45,10 @@ def make_hand(pinch=False, fist=False, thumbs_up=False, v_sign=False,
         lm[3], lm[4] = (0.50, 0.60), (0.50, 0.44)
     if pinch:  # polegar encosta na ponta do indicador
         lm[4] = (0.46, 0.40)
+    if gun:  # 👉 indicador estendido, resto dobrado, polegar-martelo
+        lm[12], lm[16], lm[20] = (tips_folded[12], tips_folded[16],
+                                  tips_folded[20])
+        lm[3], lm[4] = (0.42, 0.58), (0.40, 0.50)
     return [(x, y + dy) for x, y in lm]
 
 
@@ -228,6 +232,53 @@ class TestGestures(unittest.TestCase):
         g.update(None, 0.4)
         # Voltou a mão: a contagem recomeça, não dispara na hora.
         self.assertEqual(g.update(make_hand(fist=True), 1.2), [])
+
+    def test_gun_hand_detected_only_in_gun_shape(self):
+        self.assertTrue(is_gun_hand(make_hand(gun=True)))
+        self.assertEqual(hand_state(make_hand(gun=True)), "gun")
+        for kwargs in ({}, {"fist": True}, {"v_sign": True},
+                       {"thumbs_up": True}, {"pinch": True}):
+            self.assertFalse(is_gun_hand(make_hand(**kwargs)), kwargs)
+
+    def test_recoil_flick_up_shoots_once_and_rearms(self):
+        g = GestureMachine()
+        self.assertEqual(g.update(make_hand(gun=True), 0.0), [])
+        # Flick rápido pra cima = recuo, tiro imediato.
+        self.assertEqual(g.update(make_hand(gun=True, dy=-0.08), 0.05),
+                         [GestureEvent.SHOOT])
+        # Continuando a subir não repete (desarmado).
+        self.assertEqual(g.update(make_hand(gun=True, dy=-0.16), 0.10), [])
+        # Voltou pra posição de mira (parou) = rearma; flick de novo atira.
+        g.update(make_hand(gun=True, dy=-0.14), 0.30)
+        self.assertEqual(g.update(make_hand(gun=True, dy=-0.22), 0.35),
+                         [GestureEvent.SHOOT])
+
+    def test_gun_hand_still_or_slow_never_shoots(self):
+        g = GestureMachine()
+        for i in range(151):  # 5s mirando parada
+            self.assertEqual(g.update(make_hand(gun=True), i / 30), [])
+        # Subindo devagar (mirando pra cima) também não atira.
+        self.assertEqual(g.update(make_hand(gun=True, dy=-0.02), 5.5), [])
+
+    def test_open_hand_flick_up_does_not_shoot(self):
+        g = GestureMachine()
+        g.update(make_hand(), 0.0)
+        self.assertEqual(g.update(make_hand(dy=-0.10), 0.05), [])
+
+    def test_shoot_modes(self):
+        # pinch: recuo desligado, pinça atira.
+        g = GestureMachine(GestureConfig(shoot_mode="pinch"))
+        g.update(make_hand(gun=True), 0.0)
+        self.assertEqual(g.update(make_hand(gun=True, dy=-0.08), 0.05), [])
+        g2 = GestureMachine(GestureConfig(shoot_mode="pinch"))
+        self.assertEqual(g2.update(make_hand(pinch=True), 0.0),
+                         [GestureEvent.SHOOT])
+        # recoil: pinça desligada, flick atira.
+        g3 = GestureMachine(GestureConfig(shoot_mode="recoil"))
+        self.assertEqual(g3.update(make_hand(pinch=True), 0.0), [])
+        g3.update(make_hand(gun=True), 0.1)
+        self.assertEqual(g3.update(make_hand(gun=True, dy=-0.08), 0.15),
+                         [GestureEvent.SHOOT])
 
     def test_open_hand_still_no_events(self):
         g = GestureMachine()

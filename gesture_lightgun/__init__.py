@@ -1,3 +1,3 @@
 """Gesture Lightgun — controle de gestos por câmera para jogos de tiro."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -13,7 +13,7 @@ from .calibration import CORNER_NAMES, Calibration
 from .camera import Camera
 from .config import Config
 from .gestures import (GestureEvent, GestureMachine, hand_state,
-                       pinch_ratio)
+                       is_gun_hand, pinch_ratio)
 from .outputs import create_output
 from .smoothing import AimSmoother
 from .tracking import HandTracker, aim_point
@@ -45,6 +45,7 @@ def run(cfg: Config, calibrate_first: bool = False) -> int:
         print(f"Saída: {out.name} | câmera {cfg.camera} | "
               "q sai, c recalibra, 1 start, 5 coin")
         fps_ema, last_t, last_frame_t = 0.0, time.monotonic(), 0.0
+        last_shot_t = -1e9  # flash "TIRO!" na preview após o recuo
         try:
             while True:
                 frame, frame_t = cam.latest()
@@ -65,7 +66,10 @@ def run(cfg: Config, calibrate_first: bool = False) -> int:
                 aim_screen = None
 
                 if landmarks:
-                    ax, ay = aim_point(landmarks, cfg.aim_point)
+                    # 👉 mão-arma mira sempre pela ponta do indicador.
+                    ax, ay = aim_point(
+                        landmarks,
+                        "index" if is_gun_hand(landmarks) else cfg.aim_point)
                     if calibrating_active:
                         state = (f"calibrando: aponte p/ canto "
                                  f"{CORNER_NAMES[len(calibrating)]} e "
@@ -74,19 +78,24 @@ def run(cfg: Config, calibrate_first: bool = False) -> int:
                         mx, my = calibration.map(ax, ay)
                         aim_screen = smoother.update(mx, my, now)
                         out.move(*aim_screen)
-                        icon = {"open": "MAO ABERTA (mira)",
+                        icon = {"gun": "ARMA (mira no indicador, "
+                                        "flick p/ cima = TIRO)",
+                                "open": "MAO ABERTA (mira)",
                                 "fist": "PUNHO (segure 1s = clique)",
                                 "other": "mao"}[hand_state(landmarks)]
                         state = f"{icon} | pinca {pinch_ratio(landmarks):.2f}"
                         for event in gestures.update(landmarks, now):
                             _dispatch(event, cfg, out)
                             state = f"evento: {event.value}"
+                            if event is GestureEvent.SHOOT:
+                                last_shot_t = now
                 else:
                     gestures.update(None, now)
                     smoother.reset()
 
                 _draw_preview(cv2, frame, landmarks, aim_screen, state,
-                              fps_ema, gestures.hold_progress())
+                              fps_ema, gestures.hold_progress(),
+                              shot_flash=now - last_shot_t < 0.25)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break
@@ -129,7 +138,7 @@ def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
 
 
 def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
-                  progress=None) -> None:
+                  progress=None, shot_flash=False) -> None:
     h, w = frame.shape[:2]
     if landmarks:
         for x, y in landmarks:
@@ -148,6 +157,11 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
         label = "VOLTAR..." if kind is GestureEvent.BACK else "CLIQUE..."
         cv2.putText(frame, label, (cx - 40, cy - 46),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
+    if shot_flash:
+        # Flash do recuo: confirma visualmente que o tiro saiu.
+        cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (0, 0, 255), 6)
+        cv2.putText(frame, "TIRO!", (w // 2 - 70, 60),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 255), 4)
     cv2.putText(frame, f"{state} | {fps:.0f} fps", (10, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     cv2.imshow("Gesture Lightgun - preview (q sai)", frame)

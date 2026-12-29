@@ -21,7 +21,10 @@
     "hold_s": 0.7,
     "fist_click_s": 1.0,
     "fist_mode": "menu",
-    "fist_back_max_y": 0.32
+    "fist_back_max_y": 0.32,
+    "shoot_mode": "both",
+    "recoil_speed": 1.1,
+    "recoil_rearm_speed": 0.35
   },
   "back_key": "esc"
 }

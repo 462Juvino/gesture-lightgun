@@ -26,12 +26,16 @@ Raw Input. Consequências:
 | ✋ mão aberta apontando | mira/cursor — **nunca clica** por ficar parada |
 | ✊ mão fechada segurada **1 segundo** | **clique** (confirmar em menu), com anel na preview; abrir cancela |
 | ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
-| 🤏 pinça polegar+indicador | **atirar** rápido no jogo (clique esquerdo) |
+| 👉 mão em sinal de arma pra frente | **mira** pela ponta do indicador |
+| 🔫 recuo: flick rápido da mão-arma pra cima | **atirar** imediato (clique esquerdo), rearma ao voltar à mira |
+| 🤏 pinça polegar+indicador | **atirar** rápido reserva (clique esquerdo) |
 | ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
 | 👍 joinha segurado | Start (tecla 1) |
 | ✌ "V" segurado | Coin (tecla 5) |
 
-Punho de 1s é clique de menu; no jogo, atirar é a pinça rápida.
+Punho de 1s é clique de menu; no jogo, atirar é o flick de recuo da
+mão-arma 👉🔫 (pinça de reserva). `--shoot-mode both|recoil|pinch`
+escolhe, `--recoil-speed` ajusta a sensibilidade do flick.
 `--fist-mode all` faz o punho ser tudo (sem pinça).
 
 ## Passo a passo sugerido
