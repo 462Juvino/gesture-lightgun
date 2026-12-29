@@ -3,11 +3,17 @@
 Recebe os 21 landmarks da mão (formato MediaPipe, coordenadas 0..1 no
 quadro) e um timestamp, e emite eventos discretos:
 
-- SHOOT   pinça polegar+indicador (com histerese e trava anti-repetição)
+Padrão igual ao dos jogos de câmera do Rafael:
+- ✋ mão aberta apontando = mira/cursor, NUNCA clica por ficar parada
+- ✊ punho segurado 1s = CLICK (confirmar em menu), abrir cancela
+- ✊⬆ punho levantado pra cima segurado = BACK (Esc/voltar)
+- SHOOT   pinça polegar+indicador — tiro RÁPIDO no jogo, sem esperar 1s
 - RELOAD  mão aberta descendo rápido (swipe para baixo)
-- PAUSE   punho fechado segurado
-- START   "joinha" (polegar para cima) segurado
-- COIN    sinal de "V" (indicador+médio) segurado
+- START   "joinha" segurado · COIN sinal de "V" segurado
+
+Punho 1s é clique de menu/confirmação; dentro do jogo quem atira é a
+pinça. Quem quiser punho pra tudo usa gestures.fist_mode="all" no
+config (a pinça desliga e o punho vira o único clique/tiro).
 
 A mira (ponto contínuo) é calculada fora daqui; esta classe só decide os
 eventos. Teclas de reserva (1 = start, 5 = coin) ficam na janela de preview.
@@ -32,7 +38,9 @@ Point = tuple[float, float]
 class GestureEvent(Enum):
     SHOOT = "shoot"
     RELOAD = "reload"
-    PAUSE = "pause"
+    CLICK = "click"      # ✊ punho segurado 1s (menu/confirmar)
+    BACK = "back"        # ✊⬆ punho alto segurado (Esc)
+    PAUSE = "back"       # apelido antigo de BACK
     START = "start"
     COIN = "coin"
 
@@ -92,6 +100,15 @@ def is_v_sign(lm: list[Point]) -> bool:
     return f["index"] and f["middle"] and not f["ring"] and not f["pinky"]
 
 
+def hand_state(lm: list[Point]) -> str:
+    """Estado pra preview: 'open' ✋, 'fist' ✊ ou 'other'."""
+    if is_fist(lm) or is_thumbs_up(lm):
+        return "fist"
+    if is_open_hand(lm):
+        return "open"
+    return "other"
+
+
 @dataclass
 class GestureConfig:
     pinch_on: float = 0.32       # pinça fecha abaixo disso (razão)
@@ -99,8 +116,11 @@ class GestureConfig:
     shoot_cooldown_s: float = 0.18
     swipe_speed: float = 1.6     # telas/segundo para baixo (mão aberta)
     swipe_cooldown_s: float = 0.6
-    hold_s: float = 0.7          # tempo segurando punho/joinha/V
+    hold_s: float = 0.7          # tempo segurando joinha/V
     hold_cooldown_s: float = 1.2
+    fist_click_s: float = 1.0    # ✊ punho segurado = clique (padrão jogos)
+    fist_mode: str = "menu"      # menu | all (punho=tudo, sem pinça) | off
+    fist_back_max_y: float = 0.32  # punho acima disso (y menor) = voltar
 
 
 @dataclass
@@ -115,6 +135,21 @@ class GestureMachine:
     _hold_kind: GestureEvent | None = None
     _hold_since: float | None = None
     _hold_fired: bool = False
+    _last_t: float = 0.0
+
+    def hold_progress(self) -> tuple[GestureEvent, float] | None:
+        """(evento, 0..1) do gesto segurado em andamento, p/ anel."""
+        if self._hold_kind is None or self._hold_since is None \
+                or self._hold_fired:
+            return None
+        total = self._hold_duration(self._hold_kind)
+        frac = (self._last_t - self._hold_since) / max(total, 1e-6)
+        return self._hold_kind, min(max(frac, 0.0), 1.0)
+
+    def _hold_duration(self, kind: GestureEvent) -> float:
+        if kind in (GestureEvent.CLICK, GestureEvent.BACK):
+            return self.cfg.fist_click_s
+        return self.cfg.hold_s
 
     def reset(self) -> None:
         self.__init__(self.cfg)
@@ -122,6 +157,7 @@ class GestureMachine:
     def update(self, lm: list[Point] | None, t: float) -> list[GestureEvent]:
         """Um passo da máquina. lm=None significa mão não detectada."""
         events: list[GestureEvent] = []
+        self._last_t = t
         if lm is None:
             self._prev_palm = None
             self._prev_t = None
@@ -131,7 +167,9 @@ class GestureMachine:
 
         # --- Tiro: pinça com histerese + trava anti-repetição ---
         ratio = pinch_ratio(lm)
-        if ratio > self.cfg.pinch_off:
+        if is_fist(lm) or self.cfg.fist_mode == "all":
+            pass  # punho não atira por pinça; fist_mode=all desliga pinça
+        elif ratio > self.cfg.pinch_off:
             self._pinch_armed = True
         elif (ratio < self.cfg.pinch_on and self._pinch_armed
               and t - self._last_shoot >= self.cfg.shoot_cooldown_s):
@@ -151,21 +189,24 @@ class GestureMachine:
                     self._last_reload = t
         self._prev_palm, self._prev_t = palm, t
 
-        # --- Gestos segurados: punho=pausa, joinha=start, V=coin ---
+        # --- Gestos segurados: ✊ clique, ✊⬆ voltar, joinha, V ---
         kind = None
         if is_thumbs_up(lm):
             kind = GestureEvent.START
         elif is_v_sign(lm):
             kind = GestureEvent.COIN
-        elif is_fist(lm):
-            kind = GestureEvent.PAUSE
+        elif is_fist(lm) and self.cfg.fist_mode != "off":
+            # Punho alto (levantado pra cima) volta; punho normal clica.
+            kind = (GestureEvent.BACK
+                    if lm[MIDDLE_MCP][1] < self.cfg.fist_back_max_y
+                    else GestureEvent.CLICK)
 
         if kind is None or kind != self._hold_kind:
             self._hold_kind = kind
             self._hold_since = t if kind else None
             self._hold_fired = False
         elif (not self._hold_fired and self._hold_since is not None
-              and t - self._hold_since >= self.cfg.hold_s
+              and t - self._hold_since >= self._hold_duration(kind)
               and t - self._last_hold_event >= self.cfg.hold_cooldown_s):
             events.append(kind)
             self._hold_fired = True

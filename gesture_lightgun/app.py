@@ -12,7 +12,8 @@ from pathlib import Path
 from .calibration import CORNER_NAMES, Calibration
 from .camera import Camera
 from .config import Config
-from .gestures import GestureEvent, GestureMachine, pinch_ratio
+from .gestures import (GestureEvent, GestureMachine, hand_state,
+                       pinch_ratio)
 from .outputs import create_output
 from .smoothing import AimSmoother
 from .tracking import HandTracker, aim_point
@@ -73,7 +74,10 @@ def run(cfg: Config, calibrate_first: bool = False) -> int:
                         mx, my = calibration.map(ax, ay)
                         aim_screen = smoother.update(mx, my, now)
                         out.move(*aim_screen)
-                        state = f"pinça {pinch_ratio(landmarks):.2f}"
+                        icon = {"open": "MAO ABERTA (mira)",
+                                "fist": "PUNHO (segure 1s = clique)",
+                                "other": "mao"}[hand_state(landmarks)]
+                        state = f"{icon} | pinca {pinch_ratio(landmarks):.2f}"
                         for event in gestures.update(landmarks, now):
                             _dispatch(event, cfg, out)
                             state = f"evento: {event.value}"
@@ -82,7 +86,7 @@ def run(cfg: Config, calibrate_first: bool = False) -> int:
                     smoother.reset()
 
                 _draw_preview(cv2, frame, landmarks, aim_screen, state,
-                              fps_ema)
+                              fps_ema, gestures.hold_progress())
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break
@@ -114,15 +118,18 @@ def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
         out.click("left")
     elif event is GestureEvent.RELOAD:
         out.click("right")
-    elif event is GestureEvent.PAUSE:
-        out.key(cfg.pause_key)
+    elif event is GestureEvent.CLICK:
+        out.click("left")   # confirmar em menu (tiro rápido é a pinça)
+    elif event is GestureEvent.BACK:
+        out.key(cfg.back_key)
     elif event is GestureEvent.START:
         out.key(cfg.start_key)
     elif event is GestureEvent.COIN:
         out.key(cfg.coin_key)
 
 
-def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps) -> None:
+def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
+                  progress=None) -> None:
     h, w = frame.shape[:2]
     if landmarks:
         for x, y in landmarks:
@@ -131,6 +138,16 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps) -> None:
         cx, cy = int(aim_screen[0] * w), int(aim_screen[1] * h)
         cv2.drawMarker(frame, (cx, cy), (0, 0, 255),
                        cv2.MARKER_CROSS, 24, 2)
+    if progress and landmarks:
+        # Anel do punho: enche em 1s; abrir a mão cancela.
+        kind, frac = progress
+        cx, cy = int(landmarks[9][0] * w), int(landmarks[9][1] * h)
+        cv2.circle(frame, (cx, cy), 34, (120, 120, 120), 3)
+        cv2.ellipse(frame, (cx, cy), (34, 34), -90, 0, int(360 * frac),
+                    (0, 200, 255), 5)
+        label = "VOLTAR..." if kind is GestureEvent.BACK else "CLIQUE..."
+        cv2.putText(frame, label, (cx - 40, cy - 46),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
     cv2.putText(frame, f"{state} | {fps:.0f} fps", (10, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     cv2.imshow("Gesture Lightgun - preview (q sai)", frame)

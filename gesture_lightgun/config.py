@@ -19,7 +19,8 @@ class Config:
     output: str = "auto"           # auto | dry-run | linux | windows
     calibration_file: str = "calibration.json"
     model_path: str = "hand_landmarker.task"  # só p/ MediaPipe Tasks
-    pause_key: str = "esc"
+    back_key: str = "esc"      # ✊⬆ punho alto = voltar
+    pause_key: str = "esc"     # nome antigo, mantido por compatibilidade
     start_key: str = "1"
     coin_key: str = "5"
     # Suavização da mira

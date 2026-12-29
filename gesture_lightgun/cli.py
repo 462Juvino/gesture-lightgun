@@ -31,6 +31,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", help="caminho do hand_landmarker.task "
                                    "(MediaPipe Tasks)")
     p.add_argument("--config", help="arquivo de configuração JSON")
+    p.add_argument("--fist-mode", choices=["menu", "all", "off"],
+                   help="punho: menu=clique de menu (pinça atira), "
+                        "all=punho pra tudo, off=sem punho")
     return p
 
 
@@ -55,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg.mirror = False
     if args.model:
         cfg.model_path = args.model
+    if args.fist_mode:
+        cfg.gestures.fist_mode = args.fist_mode
 
     from .app import run
     try:

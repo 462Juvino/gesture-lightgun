@@ -2,8 +2,8 @@
 
 > **EN summary:** A camera-based gesture controller for lightgun games on
 > Batocera (Linux) and RetroBat (Windows) — from NES Zapper and SNES Super
-> Scope to Wii shooters and arcade. Your hand is the gun: point to aim,
-> pinch to shoot, swipe down to reload. The program presents itself to the
+> Scope to Wii shooters and arcade. Your hand is the gun: open hand to aim (never clicks by hovering),
+> fist held 1s to click, fist raised to go back, pinch to shoot fast. The program presents itself to the
 > system as an absolute mouse + buttons + companion keyboard, the same
 > common denominator used by dedicated lightguns (Sinden, GUN4IR, AimTrak,
 > OpenFIRE), so emulators that already support those mostly just work.
@@ -24,13 +24,27 @@ câmera → MediaPipe (mão) → mira + gestos → mouse absoluto virtual
                                               └─ Windows: SendInput
 ```
 
-- **Mira:** ponta do indicador (ou centro da palma), mapeada por
-  calibração de 4 cantos, suavizada com filtro One Euro.
-- **Atirar:** pinça polegar+indicador 🤏 (clique esquerdo).
-- **Recarregar:** mão aberta descendo rápido ✋⬇ (clique direito).
-- **Pausar:** punho fechado segurado ✊ (tecla Esc, configurável).
-- **Start:** "joinha" segurado 👍 (tecla 1) · **Coin:** sinal de "V"
-  segurado ✌ (tecla 5). Teclas 1/5 na janela de preview também funcionam.
+Mesmo padrão de gestos dos jogos de câmera do Rafael — aprendeu em um,
+já sabe no outro. A mira é a ponta do indicador (ou centro da palma),
+mapeada por calibração de 4 cantos e suavizada com filtro One Euro.
+
+| Gesto | O que faz |
+|---|---|
+| ✋ mão aberta apontando | mira/cursor — **nunca clica** por ficar parada |
+| ✊ mão fechada segurada **1 segundo** | **clique** (confirmar em menu), com anel na preview; abrir cancela |
+| ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
+| 🤏 pinça polegar+indicador | **atirar** rápido no jogo (clique esquerdo) |
+| ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
+| 👍 joinha segurado | Start (tecla 1) |
+| ✌ "V" segurado | Coin (tecla 5) |
+
+> **Punho x pinça:** o punho de 1 segundo é clique de **menu/confirmar**
+> (igual aos jogos: mão aberta só aponta, fechar e segurar clica).
+> Dentro do jogo quem atira é a **pinça**, rápida, sem esperar 1s.
+> Quem quiser punho pra tudo: `--fist-mode all` (ou
+> `"gestures": {"fist_mode": "all"}` no config) desliga a pinça e o
+> punho vira o único clique/tiro. `--fist-mode off` desliga o punho.
+> Teclas 1/5 na janela de preview também funcionam.
 
 ## Instalação
 
@@ -130,7 +144,8 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
 
 ## Roadmap
 
-1. **v0.1 (esta):** 1 jogador, pinça/swipe/punho, uinput + SendInput.
+1. **v0.1:** 1 jogador, pinça/swipe, uinput + SendInput.
+   **v0.2 (esta):** padrão dos jogos de câmera — ✋ mira, ✊ 1s clique, ✊⬆ voltar.
 2. Gesto de tiro ainda mais robusto e reload offscreen opcional.
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.

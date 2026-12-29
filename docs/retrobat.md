@@ -19,6 +19,21 @@ Raw Input. Consequências:
   verdade (UMDF2/VHF), que está no roadmap — não prometa multi no
   Windows com esta versão.
 
+## Gestos (padrão dos jogos de câmera)
+
+| Gesto | O que faz |
+|---|---|
+| ✋ mão aberta apontando | mira/cursor — **nunca clica** por ficar parada |
+| ✊ mão fechada segurada **1 segundo** | **clique** (confirmar em menu), com anel na preview; abrir cancela |
+| ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
+| 🤏 pinça polegar+indicador | **atirar** rápido no jogo (clique esquerdo) |
+| ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
+| 👍 joinha segurado | Start (tecla 1) |
+| ✌ "V" segurado | Coin (tecla 5) |
+
+Punho de 1s é clique de menu; no jogo, atirar é a pinça rápida.
+`--fist-mode all` faz o punho ser tudo (sem pinça).
+
 ## Passo a passo sugerido
 
 1. Instale Python 3.10+ e as dependências (veja o README).

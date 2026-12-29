@@ -13,7 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from gesture_lightgun.calibration import Calibration
 from gesture_lightgun.config import Config
-from gesture_lightgun.gestures import (GestureEvent, GestureMachine,
+from gesture_lightgun.gestures import (GestureConfig, GestureEvent,
+                                       GestureMachine, hand_state,
                                        pinch_ratio)
 from gesture_lightgun.smoothing import AimSmoother, OneEuroFilter
 
@@ -162,13 +163,54 @@ class TestGestures(unittest.TestCase):
         g.update(make_hand(dy=0.0), 0.0)
         self.assertEqual(g.update(make_hand(dy=0.02), 0.5), [])
 
-    def test_fist_hold_pauses_once(self):
+    def test_fist_hold_1s_clicks_once(self):
+        # Padrão dos jogos: ✊ segurado 1s = clique, uma vez só.
         g = GestureMachine()
         self.assertEqual(g.update(make_hand(fist=True), 0.0), [])
-        self.assertEqual(g.update(make_hand(fist=True), 0.5), [])
-        self.assertEqual(g.update(make_hand(fist=True), 0.8),
-                         [GestureEvent.PAUSE])
-        self.assertEqual(g.update(make_hand(fist=True), 1.6), [])
+        self.assertEqual(g.update(make_hand(fist=True), 0.9), [])
+        self.assertEqual(g.update(make_hand(fist=True), 1.0),
+                         [GestureEvent.CLICK])
+        self.assertEqual(g.update(make_hand(fist=True), 2.5), [])
+
+    def test_open_hand_still_never_clicks(self):
+        # ✋ parada apontando nunca clica (reclamação do Rafael).
+        g = GestureMachine()
+        for i in range(151):  # 5 segundos parada
+            self.assertEqual(g.update(make_hand(), i / 30), [])
+
+    def test_opening_hand_cancels_fist_click(self):
+        g = GestureMachine()
+        g.update(make_hand(fist=True), 0.0)
+        g.update(make_hand(fist=True), 0.8)
+        g.update(make_hand(), 0.9)            # abriu: cancela
+        self.assertEqual(g.update(make_hand(fist=True), 1.0), [])
+        self.assertEqual(g.update(make_hand(fist=True), 1.9), [])
+        self.assertEqual(g.update(make_hand(fist=True), 2.0),
+                         [GestureEvent.CLICK])
+
+    def test_fist_raised_high_goes_back(self):
+        # ✊⬆ punho levantado pra cima segurado = voltar (Esc).
+        g = GestureMachine()
+        self.assertEqual(g.update(make_hand(fist=True, dy=-0.35), 0.0), [])
+        self.assertEqual(g.update(make_hand(fist=True, dy=-0.35), 1.0),
+                         [GestureEvent.BACK])
+
+    def test_fist_progress_for_preview_ring(self):
+        g = GestureMachine()
+        g.update(make_hand(fist=True), 0.0)
+        g.update(make_hand(fist=True), 0.5)
+        kind, frac = g.hold_progress()
+        self.assertIs(kind, GestureEvent.CLICK)
+        self.assertAlmostEqual(frac, 0.5, places=6)
+        self.assertEqual(hand_state(make_hand(fist=True)), "fist")
+        self.assertEqual(hand_state(make_hand()), "open")
+
+    def test_fist_mode_all_disables_pinch(self):
+        g = GestureMachine(GestureConfig(fist_mode="all"))
+        self.assertEqual(g.update(make_hand(pinch=True), 0.0), [])
+        g.update(make_hand(fist=True), 0.1)
+        self.assertEqual(g.update(make_hand(fist=True), 1.1),
+                         [GestureEvent.CLICK])
 
     def test_thumbs_up_start_and_v_coin(self):
         g = GestureMachine()
@@ -185,7 +227,7 @@ class TestGestures(unittest.TestCase):
         g.update(make_hand(fist=True), 0.0)
         g.update(None, 0.4)
         # Voltou a mão: a contagem recomeça, não dispara na hora.
-        self.assertEqual(g.update(make_hand(fist=True), 0.9), [])
+        self.assertEqual(g.update(make_hand(fist=True), 1.2), [])
 
     def test_open_hand_still_no_events(self):
         g = GestureMachine()

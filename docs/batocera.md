@@ -6,7 +6,7 @@ O programa cria um dispositivo virtual via **uinput** chamado
 `Gesture Lightgun P1`, com eixos absolutos `ABS_X/ABS_Y` (0..32767),
 botões `BTN_LEFT` (gatilho), `BTN_RIGHT` (reload/ação), `BTN_MIDDLE`
 (auxiliar) e teclas companheiras (`KEY_1` start, `KEY_5` coin,
-`KEY_ESC` pausa). É o mesmo formato evdev que o Batocera lê das lightguns
+`KEY_ESC` voltar). É o mesmo formato evdev que o Batocera lê das lightguns
 dedicadas, então RetroArch (driver udev), MAME, Dolphin, DuckStation e
 Flycast enxergam a mira absoluta por dispositivo.
 
@@ -30,6 +30,21 @@ O programa precisa escrever em `/dev/uinput`. Opções, da mais simples:
    ```
 
    No Batocera, regras próprias vão em `/userdata/system/udev/rules.d/`.
+
+## Gestos (padrão dos jogos de câmera)
+
+| Gesto | O que faz |
+|---|---|
+| ✋ mão aberta apontando | mira/cursor — **nunca clica** por ficar parada |
+| ✊ mão fechada segurada **1 segundo** | **clique** (confirmar em menu), com anel na preview; abrir cancela |
+| ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
+| 🤏 pinça polegar+indicador | **atirar** rápido no jogo (clique esquerdo) |
+| ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
+| 👍 joinha segurado | Start (tecla 1) |
+| ✌ "V" segurado | Coin (tecla 5) |
+
+Punho de 1s é clique de menu; no jogo, atirar é a pinça rápida.
+`--fist-mode all` faz o punho ser tudo (sem pinça).
 
 ## Passo a passo sugerido
 
