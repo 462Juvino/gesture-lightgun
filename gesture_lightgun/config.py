@@ -1,0 +1,45 @@
+"""Configuração do programa (JSON opcional + flags da CLI)."""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .gestures import GestureConfig
+
+
+@dataclass
+class Config:
+    camera: int = 0
+    width: int = 640
+    height: int = 480
+    fps: int = 60
+    mirror: bool = True            # espelhar = apontar natural (selfie)
+    aim_point: str = "index"       # "index" (ponta do indicador) ou "palm"
+    output: str = "auto"           # auto | dry-run | linux | windows
+    calibration_file: str = "calibration.json"
+    model_path: str = "hand_landmarker.task"  # só p/ MediaPipe Tasks
+    pause_key: str = "esc"
+    start_key: str = "1"
+    coin_key: str = "5"
+    # Suavização da mira
+    min_cutoff: float = 1.2
+    beta: float = 0.03
+    deadzone: float = 0.0015
+    predict_ms: float = 0.0
+    gestures: GestureConfig = field(default_factory=GestureConfig)
+
+    @classmethod
+    def load(cls, path: str | Path) -> "Config":
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        gestures = data.pop("gestures", {})
+        cfg = cls(**{k: v for k, v in data.items()
+                     if k in cls.__dataclass_fields__})
+        cfg.gestures = GestureConfig(**{
+            k: v for k, v in gestures.items()
+            if k in GestureConfig.__dataclass_fields__})
+        return cfg
+
+    def save(self, path: str | Path) -> None:
+        Path(path).write_text(json.dumps(asdict(self), indent=2),
+                              encoding="utf-8")

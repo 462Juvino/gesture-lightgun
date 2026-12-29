@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+calibration.json
+config.json
+hand_landmarker.task
+*.task

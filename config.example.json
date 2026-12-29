@@ -1,0 +1,23 @@
+{
+  "camera": 0,
+  "width": 640,
+  "height": 480,
+  "fps": 60,
+  "mirror": true,
+  "aim_point": "index",
+  "output": "auto",
+  "pause_key": "esc",
+  "start_key": "1",
+  "coin_key": "5",
+  "min_cutoff": 1.2,
+  "beta": 0.03,
+  "deadzone": 0.0015,
+  "predict_ms": 0,
+  "gestures": {
+    "pinch_on": 0.32,
+    "pinch_off": 0.48,
+    "shoot_cooldown_s": 0.18,
+    "swipe_speed": 1.6,
+    "hold_s": 0.7
+  }
+}
