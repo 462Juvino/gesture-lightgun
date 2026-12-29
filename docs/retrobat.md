@@ -43,6 +43,8 @@ escolhe, `--recoil-speed` ajusta a sensibilidade do flick.
 1. Instale Python 3.10+ e as dependências (veja o README).
 2. Teste com `python -m gesture_lightgun --dry-run` e calibre
    (`--calibrate`) apontando para os cantos da TV/monitor.
+   Mira por objeto colorido na mão: `--dry-run --color vermelho`
+   (ou `--calibrate-color` pra amostrar a cor real do objeto).
 3. Rode `python -m gesture_lightgun` e deixe a janela de preview aberta
    (pode minimizar depois de calibrar; não feche).
 4. Abra o RetroBat e um jogo de tiro (Duck Hunt, Point Blank, House of

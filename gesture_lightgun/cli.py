@@ -26,6 +26,24 @@ def build_parser() -> argparse.ArgumentParser:
                    help="saída virtual (padrão: automática)")
     p.add_argument("--aim", choices=["index", "palm"],
                    help="ponto de mira: indicador ou palma")
+    p.add_argument("--aim-mode", choices=["hand", "color"],
+                   help="mira: hand=mão (padrão), color=objeto colorido "
+                        "segurado na mão (ex.: controle da TV)")
+    p.add_argument("--color",
+                   choices=["vermelho", "laranja", "amarelo", "verde",
+                            "azul", "rosa"],
+                   help="cor do objeto de mira (modo color; padrão "
+                        "vermelho). Implica --aim-mode color")
+    p.add_argument("--color-tolerance", type=float,
+                   help="folga da cor em HSV (padrão 12; maior aceita "
+                        "mais tons, mas pode pegar o fundo)")
+    p.add_argument("--color-min-area", type=float,
+                   help="tamanho mínimo do objeto, fração do quadro "
+                        "(padrão 0.0015; maior ignora ruído do fundo)")
+    p.add_argument("--calibrate-color", action="store_true",
+                   help="calibrar a cor do objeto: segure o objeto no "
+                        "centro da câmera e aperte ESPAÇO; a cor é "
+                        "salva no config e o modo color liga")
     p.add_argument("--no-mirror", action="store_true",
                    help="não espelhar a imagem da câmera")
     p.add_argument("--model", help="caminho do hand_landmarker.task "
@@ -47,6 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     cfg = Config.load(args.config) if args.config else Config()
+    cfg.config_file = args.config or "config.json"
     if args.camera is not None:
         cfg.camera = args.camera
     if args.width:
@@ -71,10 +90,23 @@ def main(argv: list[str] | None = None) -> int:
         cfg.gestures.shoot_mode = args.shoot_mode
     if args.recoil_speed:
         cfg.gestures.recoil_speed = args.recoil_speed
+    if args.aim_mode:
+        cfg.aim_mode = args.aim_mode
+    if args.color:
+        cfg.object_color = args.color
+        cfg.color_hsv = None       # preset escolhido manda na amostra
+        cfg.aim_mode = "color"
+    if args.color_tolerance is not None:
+        cfg.color_tolerance = args.color_tolerance
+    if args.color_min_area is not None:
+        cfg.color_min_area = args.color_min_area
+    if args.calibrate_color:
+        cfg.aim_mode = "color"
 
     from .app import run
     try:
-        return run(cfg, calibrate_first=args.calibrate)
+        return run(cfg, calibrate_first=args.calibrate,
+                   calibrate_color_first=args.calibrate_color)
     except (RuntimeError, PermissionError) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 1

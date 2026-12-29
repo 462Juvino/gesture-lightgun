@@ -15,7 +15,17 @@ class Config:
     height: int = 480
     fps: int = 60
     mirror: bool = True            # espelhar = apontar natural (selfie)
+    aim_mode: str = "hand"         # "hand" (mão) ou "color" (objeto colorido)
     aim_point: str = "index"       # "index" (ponta do indicador) ou "palm"
+    # Mira por objeto colorido segurado na mão (aim_mode="color")
+    object_color: str = "vermelho"  # preset: vermelho/laranja/amarelo/
+                                    # verde/azul/rosa
+    color_tolerance: float = 12     # folga de matiz HSV p/ cada lado
+    color_min_area: float = 0.0015  # fração do quadro; menor = ruído
+    color_hold_s: float = 0.25      # segurar a mira se o objeto sumir
+    color_hsv: list | None = None   # [h,s,v] amostrado (--calibrate-color);
+                                    # quando presente, manda no preset
+    config_file: str = "config.json"  # onde salvar a cor calibrada
     output: str = "auto"           # auto | dry-run | linux | windows
     calibration_file: str = "calibration.json"
     model_path: str = "hand_landmarker.task"  # só p/ MediaPipe Tasks

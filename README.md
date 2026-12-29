@@ -3,7 +3,8 @@
 > **EN summary:** A camera-based gesture controller for lightgun games on
 > Batocera (Linux) and RetroBat (Windows) — from NES Zapper and SNES Super
 > Scope to Wii shooters and arcade. Your hand is the gun: open hand to aim (never clicks by hovering),
-> fist held 1s to click, fist raised to go back, pinch to shoot fast. The program presents itself to the
+> fist held 1s to click, fist raised to go back, pinch to shoot fast. Or hold a colorful object
+> (e.g. a TV remote) and aim by its color (`--color vermelho`), flicking it up to shoot. The program presents itself to the
 > system as an absolute mouse + buttons + companion keyboard, the same
 > common denominator used by dedicated lightguns (Sinden, GUN4IR, AimTrak,
 > OpenFIRE), so emulators that already support those mostly just work.
@@ -35,6 +36,7 @@ mapeada por calibração de 4 cantos e suavizada com filtro One Euro.
 | ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
 | 👉 mão em sinal de arma pra frente | **mira** pela ponta do indicador |
 | 🔫 recuo: flick rápido da mão-arma pra cima | **atirar** imediato (clique esquerdo), rearma ao voltar à mira |
+| 🎨 objeto colorido na mão (`--color ...`) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
 | 🤏 pinça polegar+indicador | **atirar** rápido reserva (clique esquerdo) |
 | ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
 | 👍 joinha segurado | Start (tecla 1) |
@@ -55,6 +57,44 @@ mapeada por calibração de 4 cantos e suavizada com filtro One Euro.
 > `"gestures": {"fist_mode": "all"}` no config) desliga a pinça e o
 > punho vira o único clique/tiro. `--fist-mode off` desliga o punho.
 > Teclas 1/5 na janela de preview também funcionam.
+
+### 🎨 Mira por objeto colorido (v0.4)
+
+Segurar um objeto de cor viva na mão — controle da TV, brinquedo,
+garrafinha — costuma mirar **mais firme que o dedo**: a câmera acha o
+maior bloco da cor escolhida e o centro dele vira a mira. O **flick do
+objeto pra cima atira** (mesmo recuo da mão-arma), e pinça/punho/
+punho alto continuam valendo quando a mão é lida.
+
+```bash
+# Diga a cor do objeto (vermelho, laranja, amarelo, verde, azul, rosa)
+python -m gesture_lightgun --dry-run --color vermelho
+
+# Cor fora da lista ou luz difícil? Calibre com o objeto de verdade:
+# segure no CENTRO da câmera (caixa na preview) e aperte ESPAÇO.
+# A cor amostrada é salva no config.json e o modo color liga sozinho.
+python -m gesture_lightgun --dry-run --calibrate-color
+
+# Depois é só rodar normal (a cor salva é usada)
+python -m gesture_lightgun --config config.json
+```
+
+Na preview, a máscara da cor aparece translúcida sobre o objeto, com
+contorno e centro marcados — dá pra ver na hora se está pegando o
+objeto ou o fundo. Tecla **o** recalibra a cor a qualquer momento.
+
+Dicas pra funcionar bem:
+
+- Objeto de **cor viva e fosca** (sem brilho espelhado), do tamanho
+  da mão ou maior.
+- Evite cor parecida com a **roupa, parede ou sofá** atrás de você —
+  se o fundo tiver a mesma cor, a mira pula pra lá.
+- **Luz boa** no objeto; no escuro a cor apaga e some da máscara.
+- Se pegar o fundo: diminua `--color-tolerance` (padrão 12) ou
+  aumente `--color-min-area`. Se perder o objeto: aumente a
+  tolerância ou recalibre a cor na luz do ambiente.
+- A calibração dos 4 cantos (`c` / `--calibrate`) funciona igual,
+  apontando com o objeto.
 
 ## Instalação
 
@@ -96,9 +136,12 @@ python -m gesture_lightgun
 # Opções úteis
 python -m gesture_lightgun --camera 1 --fps 60 --aim palm
 python -m gesture_lightgun --config config.json
+python -m gesture_lightgun --color verde        # mira pelo objeto
+python -m gesture_lightgun --calibrate-color    # amostrar a cor real
 ```
 
-Na janela de preview: **q** sai, **c** recalibra, **1** start, **5** coin.
+Na janela de preview: **q** sai, **c** recalibra os cantos, **o**
+calibra a cor do objeto, **1** start, **5** coin.
 A calibração fica salva em `calibration.json`.
 
 Dicas de enquadramento: câmera perto da TV, apontada para você, boa luz no
@@ -148,15 +191,18 @@ não enxergam). Detalhes em [docs/batocera.md](docs/batocera.md) e
 python -m unittest discover -s tests -v   # ou: pytest
 ```
 
-Cobrem suavização, calibração e a máquina de gestos com landmarks
-sintéticos (sem câmera). Câmera real, Batocera e RetroBat reais ainda
+Cobrem suavização, calibração, a máquina de gestos com landmarks
+sintéticos e a mira por objeto colorido com frames sintéticos (sem
+câmera). Câmera real, Batocera e RetroBat reais ainda
 precisam de teste no hardware — relatos são bem-vindos nas issues.
 
 ## Roadmap
 
 1. **v0.1:** 1 jogador, pinça/swipe, uinput + SendInput.
-   **v0.2 (esta):** padrão dos jogos de câmera — ✋ mira, ✊ 1s clique, ✊⬆ voltar.
-2. Gesto de tiro ainda mais robusto e reload offscreen opcional.
+   **v0.2:** padrão dos jogos de câmera — ✋ mira, ✊ 1s clique, ✊⬆ voltar.
+   **v0.3:** 👉 mão-arma mira, 🔫 recuo atira.
+   **v0.4 (esta):** 🎨 mira por objeto colorido na mão + calibração de cor.
+2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.
 4. Servidor DSU (movimento/giroscópio de gestos para Wii/Switch/3DS).
