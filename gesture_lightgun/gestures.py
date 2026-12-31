@@ -14,7 +14,11 @@ Padrão novo dos jogos de câmera do Rafael (Pato na Mira, v0.5):
   Mirar com uma mão nunca pausa.
 - Opções: shoot_mode "recoil" (flick mão-arma/objeto), "pinch"
   (pinça, só se escolher) ou "both" (abrir + recuo).
-- RELOAD mão aberta descendo rápido · START joinha · COIN "V".
+- RELOAD (v0.6): outra mão encosta/perto do punho que mira, toque
+  breve = recarrega uma vez; afastar rearma. Pausa é diferente:
+  🙏 duas mãos ABERTAS juntas no peito seguradas 2,5s.
+  reload_mode "down" = mão aberta descendo rápido; "off" desliga.
+- START joinha · COIN "V".
 
 Contexto menu/jogo é explícito (tecla M na preview / --context):
 o mesmo fechar/abrir não pode ser clique e tiro ao mesmo tempo.
@@ -153,6 +157,10 @@ class GestureConfig:
     pause_min_y: float = 0.35    # peito: abaixo do rosto (y maior)
     recoil_speed: float = 1.1    # telas/segundo p/ cima = flick do recuo
     recoil_rearm_speed: float = 0.35  # abaixo disso a mão "voltou à mira"
+    reload_mode: str = "hands"   # hands | down | off
+    reload_max_dist: float = 0.22  # outra mão perto do punho = recarga
+    reload_rearm_dist: float = 0.32  # afastar além disso rearma
+    reload_touch_s: float = 0.08  # toque breve, sem segurar
 
 
 @dataclass
@@ -178,6 +186,8 @@ class GestureMachine:
     _menu_click_fired: bool = False
     _pause_since: float | None = None
     _pause_fired: bool = False
+    _reload_armed: bool = True
+    _reload_since: float | None = None
 
     @property
     def context(self) -> str:
@@ -220,7 +230,9 @@ class GestureMachine:
         # --- Pausa deliberada: duas mãos juntas no peito, segurada ---
         if lm is not None and second_hand is not None:
             p1, p2 = lm[MIDDLE_MCP], second_hand[MIDDLE_MCP]
-            together = (_dist(p1, p2) <= self.cfg.pause_max_dist
+            just_shot = self._was_fist and is_open_hand(lm)
+            together = (not just_shot and is_open_hand(lm) and is_open_hand(second_hand)
+                        and _dist(p1, p2) <= self.cfg.pause_max_dist
                         and p1[1] >= self.cfg.pause_min_y
                         and p2[1] >= self.cfg.pause_min_y)
             if together:
@@ -234,6 +246,33 @@ class GestureMachine:
             self._pause_since = None
         else:
             self._pause_since = None
+
+        # --- Recarga: outra mão encosta no punho que mira (toque breve) ---
+        if (self.cfg.context == "game" and self.cfg.reload_mode == "hands"
+                and lm is not None and is_fist(lm)):
+            if second_hand is None:
+                self._reload_armed = True
+                self._reload_since = None
+            else:
+                d = _dist(lm[MIDDLE_MCP], second_hand[MIDDLE_MCP])
+                if d > self.cfg.reload_rearm_dist:
+                    self._reload_armed = True
+                    self._reload_since = None
+                elif d <= self.cfg.reload_max_dist and self._reload_armed:
+                    if self._reload_since is None:
+                        self._reload_since = t
+                    elif t - self._reload_since >= self.cfg.reload_touch_s:
+                        events.append(GestureEvent.RELOAD)
+                        self._last_reload = t
+                        self._reload_armed = False
+                        self._reload_since = None
+                        self._was_fist = True  # segue mirando fechado
+                        return events  # recarregou: não atira/pausa junto
+                elif d > self.cfg.reload_max_dist:
+                    self._reload_since = None
+        elif second_hand is None:
+            self._reload_armed = True
+            self._reload_since = None
 
         if lm is None:
             self._prev_palm = self._prev_t = self._prev_index = None
@@ -288,7 +327,8 @@ class GestureMachine:
                     self._last_shoot = t
             # Reload: mão aberta JÁ aberta descendo rápido (abrir p/ atirar
             # não recarrega junto)
-            if (open_hand and self._open_since is not None
+            if (self.cfg.reload_mode == "down" and open_hand
+                    and self._open_since is not None
                     and t - self._open_since > 0.3 and index_vy is not None
                     and speed is not None):
                 vy = (palm[1] - self._prev_palm[1]) / max(t - self._prev_t, 1e-6)

@@ -37,9 +37,9 @@ O programa precisa escrever em `/dev/uinput`. Opções, da mais simples:
 |---|---|
 | ✊ **punho fechado** | **mira** pelo centro da palma, proporcional 1:1 — centro da câmera = centro da tela, seguindo a mão sem offset/ímã |
 | ✋ **abriu a mão** | **atirar** (clique esquerdo), uma vez por abertura |
-| 🙏 duas mãos juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
+| 🙏 duas mãos **abertas** juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
 | 🎨 objeto colorido na mão (`--color ...`, opcional) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
-| ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
+| ✊+✋ outra mão encosta no punho que mira (toque breve) | **recarregar** (clique direito/fora da tela), uma vez; afastar rearma |
 | 👍 joinha segurado | Start (tecla 1) |
 | ✌ "V" segurado | Coin (tecla 5) |
 

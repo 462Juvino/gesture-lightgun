@@ -35,9 +35,9 @@ Calibração de 4 cantos (`--calibrate`) é opcional.
 |---|---|
 | ✊ **punho fechado** | **mira** pelo centro da palma, proporcional 1:1 — centro da câmera = centro da tela, seguindo a mão sem offset/ímã |
 | ✋ **abriu a mão** | **atirar** (clique esquerdo), uma vez por abertura |
-| 🙏 duas mãos juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
+| 🙏 duas mãos **abertas** juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
 | 🎨 objeto colorido na mão (`--color ...`, opcional) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
-| ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
+| ✊+✋ outra mão encosta no punho que mira (toque breve) | **recarregar** (clique direito/fora da tela), uma vez; afastar rearma |
 | 👍 joinha segurado | Start (tecla 1) |
 | ✌ "V" segurado | Coin (tecla 5) |
 
@@ -53,7 +53,7 @@ fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
 > **Menu x jogo:** tecla **M** alterna. No menu, mão aberta sobre o
 > botão arma e fechar clica (chegar fechado não faz nada, coçar
 > desarma, punho alto volta). No jogo, fechar é mirar e abrir é atirar.
-> 🙏 mãos juntas no peito seguradas pausam; mirar nunca pausa.
+> 🙏 mãos abertas juntas no peito seguradas pausam; recarga é outra mão encostando no punho que mira, toque breve — não confunde.
 
 ### 🎨 Mira por objeto colorido (v0.4)
 
@@ -176,7 +176,7 @@ não enxergam). Detalhes em [docs/batocera.md](docs/batocera.md) e
 - **Precisão:** você aponta a mão no ar, sem mira física. Crosshair
   visível é praticamente obrigatório.
 - **Recarregar fora da tela** é o gesto mais frágil (a mão sai do
-  enquadramento) — por isso o reload principal é o swipe para baixo.
+  enquadramento) — por isso a recarga principal é encostar a outra mão no punho que mira (`--reload-mode hands`, padrão; `down` = swipe, `off` desliga).
 - **Detecção automática** como "arma" nos frontends depende de entrar nas
   listas curadas do Batocera/RetroBat; até lá funcionamos como mouse
   absoluto genérico (1 jogador ótimo, multi manual).
@@ -199,7 +199,8 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    **v0.2:** padrão dos jogos de câmera — ✋ mira, ✊ 1s clique, ✊⬆ voltar.
    **v0.3:** 👉 mão-arma mira, 🔫 recuo atira.
    **v0.4:** 🎨 mira por objeto colorido + calibração de cor.
-   **v0.5 (esta):** ✊ punho mira 1:1, ✋ abriu atira, menu armar-e-fechar, 🙏 pausa.
+   **v0.5:** ✊ punho mira 1:1, ✋ abriu atira, menu armar-e-fechar, 🙏 pausa.
+   **v0.6 (esta):** recarga encostando a outra mão no punho (`--reload-mode hands|down|off`).
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.

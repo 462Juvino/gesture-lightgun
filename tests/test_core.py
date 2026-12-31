@@ -207,8 +207,49 @@ class TestGestures(unittest.TestCase):
         self.assertEqual(g.update(make_hand(fist=True), 6.0, far), [])
         self.assertEqual(g.update(make_hand(fist=True), 9.0, far), [])
 
-    def test_swipe_down_open_hand_reloads(self):
+    def test_reload_other_hand_touches_fist_once(self):
         g = GestureMachine()
+        fist = make_hand(fist=True)
+        near = [(x + 0.1, y) for x, y in make_hand()]
+        far = [(x + 0.4, y) for x, y in make_hand()]
+        self.assertEqual(g.update(fist, 0.0, far), [])
+        self.assertEqual(g.update(fist, 0.1, near), [])       # encostou
+        self.assertEqual(g.update(fist, 0.25, near),
+                         [GestureEvent.RELOAD])               # toque breve
+        self.assertEqual(g.update(fist, 0.6, near), [])       # não repete
+        self.assertEqual(g.update(fist, 2.8, near), [])       # segurar != pausa
+        g.update(fist, 2.9, far)                              # afastou: rearma
+        g.update(fist, 3.0, near)
+        self.assertEqual(g.update(fist, 3.15, near),
+                         [GestureEvent.RELOAD])
+
+    def test_reload_hands_not_pause_and_open_shoot_no_reload(self):
+        g = GestureMachine()
+        fist = make_hand(fist=True)
+        near = [(x + 0.1, y) for x, y in make_hand()]
+        g.update(fist, 0.0, near)
+        self.assertEqual(g.update(fist, 0.2, near), [GestureEvent.RELOAD])
+        # Abrir p/ atirar com outra mão perto: só tiro, sem recarga junto.
+        self.assertEqual(g.update(make_hand(), 0.5, near),
+                         [GestureEvent.SHOOT])
+        # Pausa continua: duas ABERTAS juntas no peito 2,5s.
+        g2 = GestureMachine()
+        hand = make_hand()
+        g2.update(hand, 0.0, hand)
+        self.assertEqual(g2.update(hand, 2.6, hand), [GestureEvent.PAUSE])
+
+    def test_reload_modes_down_and_off(self):
+        g = GestureMachine(GestureConfig(reload_mode="off"))
+        fist = make_hand(fist=True)
+        near = [(x + 0.1, y) for x, y in make_hand()]
+        g.update(fist, 0.0, near)
+        self.assertEqual(g.update(fist, 0.3, near), [])
+        g2 = GestureMachine(GestureConfig(reload_mode="down"))
+        g2.update(fist, 0.0, near)
+        self.assertEqual(g2.update(fist, 0.3, near), [])  # hands não vale
+
+    def test_swipe_down_open_hand_reloads(self):
+        g = GestureMachine(GestureConfig(reload_mode="down"))
         g.update(make_hand(), 0.0)
         g.update(make_hand(), 0.5)                 # já aberta
         events = g.update(make_hand(dy=0.12), 0.55)

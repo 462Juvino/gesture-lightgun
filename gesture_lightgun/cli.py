@@ -58,6 +58,9 @@ def build_parser() -> argparse.ArgumentParser:
                    choices=["open", "recoil", "pinch", "both"],
                    help="tiro: open=abriu a mão (padrão), recoil=flick, "
                         "pinch=pinça (opção), both=abrir+recuo")
+    p.add_argument("--reload-mode", choices=["hands", "down", "off"],
+                   help="recarga: hands=outra mão encosta no punho "
+                        "(padrão), down=mão aberta descendo, off=desliga")
     p.add_argument("--recoil-speed", type=float,
                    help="sensibilidade do recuo: velocidade mínima do "
                         "flick pra cima, em telas/s (padrão 1.1; menor "
@@ -93,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg.gestures.fist_mode = args.fist_mode
     if args.shoot_mode:
         cfg.gestures.shoot_mode = args.shoot_mode
+    if args.reload_mode:
+        cfg.gestures.reload_mode = args.reload_mode
     if args.recoil_speed:
         cfg.gestures.recoil_speed = args.recoil_speed
     if args.aim_mode:
