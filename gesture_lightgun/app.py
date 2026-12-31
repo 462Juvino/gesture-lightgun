@@ -12,9 +12,11 @@ fica travada por lado+posição+continuidade; a outra mão nunca rouba
 mira/menu, só recarrega (encostar no punho) e pausa 🙏. Se a mão da
 mira some, a mira espera e retoma da mesma mão ao reaparecer.
 
-Ajuda (v0.9): ✋⬆ mão principal aberta e alta segurada 1s abre o
-menu de gestos na preview; repetir fecha. Com a ajuda aberta, mira
-e gestos do jogo ficam parados (só o gesto de fechar vale).
+Ajuda (v0.10): ✋⬆ mão principal aberta p/ cima segurada 0,7s abre
+o menu de gestos na preview (anel grande + dica no rodapé); repetir
+fecha. 👍 joinha 0,5s = START (1), 👎 polegar p/ baixo 0,5s = COIN
+(5). Preview mostra grande PUNHO = MIRA / ABRIU = TIRO. Com a ajuda
+aberta, mira e gestos do jogo ficam parados (só fechar vale).
 
 Janela de preview mostra a mira, o estado do gesto e o FPS.
 Teclas na janela: q sai, m alterna jogo/menu, h recalibra/troca a
@@ -132,7 +134,7 @@ def run(cfg: Config, calibrate_first: bool = False,
                 aim_screen = None
                 aim_cam = None      # ponto de mira no quadro da câmera
 
-                # --- Ajuda: mão principal aberta alta 1s alterna ---
+                # --- Ajuda: mão aberta p/ cima 0,7s alterna ---
                 if help_menu.update(landmarks, now, second):
                     gestures.reset()  # nada armado vaza p/ jogo/menu
                     smoother.reset()
@@ -167,6 +169,8 @@ def run(cfg: Config, calibrate_first: bool = False,
                     icon = {"gun": "ARMA",
                             "open": "ABERTA (atira/arma menu)",
                             "fist": "PUNHO (mirando)",
+                            "thumbs_up": "JOINHA (START...)",
+                            "thumbs_down": "POLEGAR BAIXO (COIN...)",
                             "other": "mao"}[hand_state(landmarks)]
                     state = f"[{gestures.context}] {icon}"
                     if help_open:
@@ -250,7 +254,10 @@ def run(cfg: Config, calibrate_first: bool = False,
                               other_landmarks=second,
                               main_side=lock.side, banner=banner,
                               help_visible=help_open,
-                              help_progress=help_menu.progress())
+                              help_progress=help_menu.progress(),
+                              big_state=_big_state(
+                                  landmarks, gestures.context,
+                                  now - last_shot_t < 0.6, help_open))
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break
@@ -328,11 +335,29 @@ def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
         out.key(cfg.coin_key)
 
 
+def _big_state(landmarks, context, just_shot, help_open):
+    """Estado grande p/ aprendizado na preview (ou None)."""
+    if help_open or not landmarks:
+        return None
+    if just_shot:
+        return "ABRIU = TIRO!"
+    st = hand_state(landmarks)
+    if st == "fist":
+        return "PUNHO = MIRA" if context == "game" else "PUNHO FECHADO"
+    if st == "open":
+        return "ABRIU = TIRO" if context == "game" else "ABERTA = ARMA MENU"
+    if st == "thumbs_up":
+        return "JOINHA = START"
+    if st == "thumbs_down":
+        return "POLEGAR BAIXO = COIN"
+    return None
+
+
 def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                   progress=None, shot_flash=False, color_tracker=None,
                   color_calibrating=False, other_landmarks=None,
                   main_side=None, banner=None, help_visible=False,
-                  help_progress=None) -> None:
+                  help_progress=None, big_state=None) -> None:
     h, w = frame.shape[:2]
     if color_tracker is not None and color_tracker.last_mask is not None:
         # Máscara da cor por cima (translúcida) + contorno do objeto.
@@ -395,22 +420,23 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
         cv2.circle(frame, (cx, cy), 34, (120, 120, 120), 3)
         cv2.ellipse(frame, (cx, cy), (34, 34), -90, 0, int(360 * frac),
                     (0, 200, 255), 5)
-        label = {"back": "VOLTAR...", "pause": "PAUSA..."}.get(kind.value, "...")
+        label = {"back": "VOLTAR...", "pause": "PAUSA...",
+                 "start": "START...", "coin": "COIN..."}.get(kind.value, "...")
         cv2.putText(frame, label, (cx - 40, cy - 46),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
     if shot_flash:
         # Flash do recuo: confirma visualmente que o tiro saiu.
         cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (0, 0, 255), 6)
-        cv2.putText(frame, "TIRO!", (w // 2 - 70, 60),
+        cv2.putText(frame, "ABRIU = TIRO!", (w // 2 - 190, 64),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 255), 4)
     if help_progress is not None and landmarks:
         # Anel do gesto de ajuda (mão aberta alta segurada).
         cx, cy = int(landmarks[9][0] * w), int(landmarks[9][1] * h)
-        cv2.circle(frame, (cx, cy), 40, (120, 120, 120), 3)
-        cv2.ellipse(frame, (cx, cy), (40, 40), -90, 0,
-                    int(360 * help_progress), (0, 255, 255), 5)
-        cv2.putText(frame, "AJUDA...", (cx - 42, cy - 52),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        cv2.circle(frame, (cx, cy), 64, (120, 120, 120), 4)
+        cv2.ellipse(frame, (cx, cy), (64, 64), -90, 0,
+                    int(360 * help_progress), (0, 255, 255), 9)
+        cv2.putText(frame, "AJUDA...", (cx - 70, cy - 80),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 3)
     if help_visible:
         # Menu de gestos (overlay): repetir o gesto fecha.
         lines = [
@@ -419,7 +445,9 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
             "Abriu a mao ............ atirar",
             "Outra mao encosta punho  recarregar",
             "Maos juntas peito 2,5s . pausa",
-            "Mao aberta alta 1s ..... abre/fecha ajuda",
+            "Mao aberta p/ cima 0,7s  abre/fecha ajuda",
+            "Joinha segurado 0,5s ... START (tecla 1)",
+            "Polegar p/ baixo 0,5s .. COIN (tecla 5)",
             "Menu (tecla M): aberta arma, fechar clica",
             "Punho alto segurado .... voltar (menu)",
             "Teclas: q sai  m jogo/menu  h troca mao",
@@ -441,8 +469,18 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                         (0, 255, 255) if i == 0 else (255, 255, 255),
                         2)
     else:
-        cv2.putText(frame, "mao aberta alta 1s = ajuda", (10, h - 14),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (200, 200, 200), 2)
+        hint = "AJUDA: mao aberta p/ cima segure 0,7s | joinha=START polegar baixo=COIN"
+        cv2.rectangle(frame, (0, h - 40), (w - 1, h - 1), (0, 0, 0), -1)
+        cv2.putText(frame, hint, (10, h - 13),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 255, 255), 2)
+    if big_state and not help_visible:
+        (tw, _), _ = cv2.getTextSize(big_state, cv2.FONT_HERSHEY_SIMPLEX,
+                                     1.1, 3)
+        x0 = max(8, (w - tw) // 2)
+        cv2.rectangle(frame, (x0 - 14, 40), (x0 + tw + 14, 92),
+                      (0, 0, 0), -1)
+        cv2.putText(frame, big_state, (x0, 80),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 0), 3)
     cv2.putText(frame, f"{state} | {fps:.0f} fps", (10, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     cv2.imshow("Gesture Lightgun - preview (q sai)", frame)

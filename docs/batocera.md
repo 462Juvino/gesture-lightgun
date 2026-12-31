@@ -40,9 +40,9 @@ O programa precisa escrever em `/dev/uinput`. Opções, da mais simples:
 | 🙏 duas mãos **abertas** juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
 | 🎨 objeto colorido na mão (`--color ...`, opcional) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
 | ✊+✋ outra mão encosta no punho que mira (toque breve) | **recarregar** (clique direito/fora da tela), uma vez; afastar rearma |
-| ✋⬆ mão da mira **aberta e alta**, segurada 1s | **abre/fecha o menu de gestos** (ajuda) na preview; repetir fecha |
-| 👍 joinha segurado | Start (tecla 1) |
-| ✌ "V" segurado | Coin (tecla 5) |
+| ✋⬆ mão da mira **aberta pra cima**, segurada 0,7s | **abre/fecha o menu de gestos** (ajuda) na preview; repetir fecha |
+| 👍 joinha segurado 0,5s | **Start** (tecla 1), uma vez |
+| 👎 polegar pra baixo segurado 0,5s | **Coin** (tecla 5), uma vez |
 
 **Menu (tecla M alterna jogo/menu):** mão aberta sobre o botão arma,
 fechar clica; chegar já de punho fechado não faz nada, coçar desarma,

@@ -18,7 +18,8 @@ Padrão novo dos jogos de câmera do Rafael (Pato na Mira, v0.5):
   breve = recarrega uma vez; afastar rearma. Pausa é diferente:
   🙏 duas mãos ABERTAS juntas no peito seguradas 2,5s.
   reload_mode "down" = mão aberta descendo rápido; "off" desliga.
-- START joinha · COIN "V".
+- 👍 joinha segurado 0,5s = START (1) · 👎 polegar p/ baixo
+  segurado 0,5s = COIN (5), uma vez por gesto.
 
 Contexto menu/jogo é explícito (tecla M na preview / --context):
 o mesmo fechar/abrir não pode ser clique e tiro ao mesmo tempo.
@@ -108,6 +109,16 @@ def is_v_sign(lm: list[Point]) -> bool:
     return f["index"] and f["middle"] and not f["ring"] and not f["pinky"]
 
 
+def is_thumbs_down(lm: list[Point]) -> bool:
+    """👎 Polegar p/ baixo: dedos fechados, polegar bem abaixo da
+    base dos dedos (punho comum de mira não passa nisso)."""
+    if sum(fingers_state(lm).values()) > 0:
+        return False
+    size = hand_size(lm)
+    return (lm[THUMB_TIP][1] > lm[MIDDLE_MCP][1] + 0.5 * size
+            and lm[THUMB_TIP][1] > lm[THUMB_IP][1])
+
+
 def is_gun_hand(lm: list[Point]) -> bool:
     """👉 Mão-arma: indicador estendido apontando, médio/anelar/mínimo
     dobrados e polegar pra cima, tipo martelo da arma.
@@ -128,7 +139,11 @@ def hand_state(lm: list[Point]) -> str:
     """Estado pra preview: 'gun' 👉, 'open' ✋, 'fist' ✊ ou 'other'."""
     if is_gun_hand(lm):
         return "gun"
-    if is_fist(lm) or is_thumbs_up(lm):
+    if is_thumbs_up(lm):
+        return "thumbs_up"
+    if is_thumbs_down(lm):
+        return "thumbs_down"
+    if is_fist(lm):
         return "fist"
     if is_open_hand(lm):
         return "open"
@@ -137,12 +152,13 @@ def hand_state(lm: list[Point]) -> str:
 
 @dataclass
 class HelpMenuToggle:
-    """✋⬆ Mão principal ABERTA e ALTA segurada 1s abre/fecha a ajuda.
+    """✋⬆ Mão principal ABERTA p/ cima segurada 0,7s abre/fecha ajuda.
 
     Repetir o gesto fecha. Não confunde com os outros:
-    - Tiro é punho->abrir na mira: se a mão estava fechada e abriu
-      já alta, esse episódio é tiro e NÃO arma a ajuda (só depois de
-      baixar ou fechar e levantar aberta de novo).
+    - Tiro é punho->abrir na mira: se abriu JÁ alta, esse episódio
+      é tiro e NÃO arma a ajuda. Mas mão que já está aberta subindo
+      (abriu embaixo e levantou aberta) conta — limiar de altura
+      baixo (palma na metade de cima) e só 0,7s, fácil de acertar.
     - Pausa 🙏 é as duas juntas no peito (y baixo, mãos perto):
       ajuda exige mão alta e a outra longe.
     - Recarga é outra mão encostando no punho fechado: ajuda exige
@@ -151,10 +167,10 @@ class HelpMenuToggle:
     Uma vez por episódio: segurar aberto alto não fica alternando;
     baixar (ou fechar) rearma.
     """
-    hold_s: float = 1.0
-    high_max_y: float = 0.30    # palma acima disso = mão alta
-    rearm_min_y: float = 0.38   # baixar além disso rearma
-    other_min_dist: float = 0.32  # outra mão longe (sem pausa/recarga)
+    hold_s: float = 0.7
+    high_max_y: float = 0.42    # palma na metade de cima = mão alta
+    rearm_min_y: float = 0.50   # baixar além disso rearma
+    other_min_dist: float = 0.25  # outra mão longe (sem pausa/recarga)
 
     visible: bool = field(default=False, init=False)
     _since: float | None = field(default=None, init=False)
@@ -195,8 +211,9 @@ class HelpMenuToggle:
             self._since = None
             return False
         if self._was_fist:
-            # Punho->abrir (tiro/clique): episódio bloqueado p/ ajuda.
-            self._blocked = True
+            # Punho->abrir JÁ alto = tiro: bloqueia este episódio.
+            # Abriu embaixo e subiu já aberta: conta p/ ajuda.
+            self._blocked = palm[1] <= self.high_max_y
             self._was_fist = False
         other_far = (second_hand is None or _dist(
             palm, second_hand[MIDDLE_MCP]) > self.other_min_dist)
@@ -222,7 +239,7 @@ class GestureConfig:
     shoot_cooldown_s: float = 0.18
     swipe_speed: float = 1.6     # telas/segundo para baixo (mão aberta)
     swipe_cooldown_s: float = 0.6
-    hold_s: float = 0.7          # tempo segurando joinha/V
+    hold_s: float = 0.5          # 👍 START / 👎 COIN segurados
     hold_cooldown_s: float = 1.2
     fist_click_s: float = 0.3    # menu: fechar segurado isso = clique
     menu_arm_s: float = 0.22     # menu: mão aberta parada arma o clique
@@ -449,11 +466,11 @@ class GestureMachine:
         self._prev_palm, self._prev_t = palm, t
         self._prev_index, self._prev_gun = lm[INDEX_TIP], gun
 
-        # --- Segurados: ✊⬆ voltar (menu), joinha Start, V Coin ---
+        # --- Segurados: ✊⬆ voltar (menu), 👍 Start, 👎 Coin ---
         kind = None
         if is_thumbs_up(lm):
             kind = GestureEvent.START
-        elif is_v_sign(lm):
+        elif is_thumbs_down(lm):
             kind = GestureEvent.COIN
         elif (fist and self.cfg.context == "menu"
               and self.cfg.fist_mode != "off"

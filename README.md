@@ -38,9 +38,9 @@ Calibração de 4 cantos (`--calibrate`) é opcional.
 | 🙏 duas mãos **abertas** juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
 | 🎨 objeto colorido na mão (`--color ...`, opcional) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
 | ✊+✋ outra mão encosta no punho que mira (toque breve) | **recarregar** (clique direito/fora da tela), uma vez; afastar rearma |
-| ✋⬆ mão da mira **aberta e alta**, segurada 1s | **abre/fecha o menu de gestos** (ajuda) na preview; repetir fecha |
-| 👍 joinha segurado | Start (tecla 1) |
-| ✌ "V" segurado | Coin (tecla 5) |
+| ✋⬆ mão da mira **aberta pra cima**, segurada 0,7s | **abre/fecha o menu de gestos** (ajuda) na preview; repetir fecha |
+| 👍 joinha segurado 0,5s | **Start** (tecla 1), uma vez |
+| 👎 polegar pra baixo segurado 0,5s | **Coin** (tecla 5), uma vez |
 
 **Menu (tecla M alterna jogo/menu):** mão aberta sobre o botão arma,
 fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
@@ -56,12 +56,15 @@ fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
 > desarma, punho alto volta). No jogo, fechar é mirar e abrir é atirar.
 > 🙏 mãos abertas juntas no peito seguradas pausam; recarga é outra mão encostando no punho que mira, toque breve — não confunde.
 >
-> **Ajuda (v0.9):** levante a mão da mira **aberta e alta** e segure
-> 1s — abre o **menu de gestos** na janela de preview (mirar, atirar,
-> recarregar, pausa, menu, voltar, teclas). Repetir o gesto fecha.
-> Com a ajuda aberta, mira e gestos do jogo ficam parados. Abrir a
-> mão a partir do punho mirando continua sendo **tiro**, não ajuda:
-> para abrir a ajuda, baixe a mão aberta e levante aberta de novo.
+> **Ajuda (v0.10):** levante a mão da mira **aberta pra cima** (nem
+> precisa levantar muito) e segure **0,7s** — anel grande na preview
+> mostra o progresso e a dica fica no rodapé. Abre o **menu de
+> gestos** (mirar, atirar, recarregar, pausa, **👍 joinha 0,5s =
+> Start**, **👎 polegar pra baixo 0,5s = Coin**, menu, voltar,
+> teclas). Repetir o gesto fecha. Mão que já está aberta subindo
+> conta; abrir a partir do punho **já lá em cima** continua sendo
+> **tiro**, não ajuda. A preview mostra grande **PUNHO = MIRA** /
+> **ABRIU = TIRO** pra aprender o gesto.
 
 ### 🔒 Mão principal travada (v0.7)
 
@@ -248,9 +251,13 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    recarrega/pausa, nunca rouba mira/menu; sumiu, espera a mesma voltar.
    **v0.8:** instalação leigo — modelo baixa sozinho, `MaoNaMira.bat`
    dois cliques.
-   **v0.9 (esta):** lado corrigido no espelho (sua direita = DIREITA),
-   ✋⬆ mão aberta alta 1s abre/fecha o menu de gestos na preview,
+   **v0.9:** lado corrigido no espelho (sua direita = DIREITA),
+   ✋⬆ mão aberta alta abre/fecha o menu de gestos na preview,
    log "mão voltou" só em transição real (debounce, sem spam).
+   **v0.10 (esta):** ajuda mais fácil (aberta pra cima 0,7s, limiar
+   baixo, anel grande, dica no rodapé, aberta subindo conta),
+   👍 joinha 0,5s = Start e 👎 polegar pra baixo 0,5s = Coin,
+   preview grande PUNHO = MIRA / ABRIU = TIRO.
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.

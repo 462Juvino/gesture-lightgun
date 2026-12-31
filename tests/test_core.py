@@ -19,7 +19,8 @@ from gesture_lightgun.gestures import (GestureConfig, GestureEvent,
 from gesture_lightgun.smoothing import AimSmoother, OneEuroFilter
 
 
-def make_hand(pinch=False, fist=False, thumbs_up=False, v_sign=False,
+def make_hand(pinch=False, fist=False, thumbs_up=False, thumbs_down=False,
+              v_sign=False,
               gun=False, dy=0.0):
     """Mão sintética: pulso embaixo, dedos para cima (y menor = cima)."""
     lm = [(0.5, 0.8)] * 21
@@ -36,13 +37,15 @@ def make_hand(pinch=False, fist=False, thumbs_up=False, v_sign=False,
                    16: (0.55, 0.66), 20: (0.59, 0.67)}
     for i, p in {**fingers, **pips}.items():
         lm[i] = p
-    folded = fist or thumbs_up
+    folded = fist or thumbs_up or thumbs_down
     for i in tips_open:
         lm[i] = tips_folded[i] if folded else tips_open[i]
     if v_sign:  # indicador+médio abertos, anelar+mínimo fechados
         lm[16], lm[20] = tips_folded[16], tips_folded[20]
     if thumbs_up:
         lm[3], lm[4] = (0.50, 0.60), (0.50, 0.44)
+    if thumbs_down:
+        lm[3], lm[4] = (0.50, 0.82), (0.50, 0.96)
     if pinch:  # polegar encosta na ponta do indicador
         lm[4] = (0.46, 0.40)
     if gun:  # 👉 indicador estendido, resto dobrado, polegar-martelo
@@ -270,15 +273,26 @@ class TestGestures(unittest.TestCase):
                        {"thumbs_up": True}, {"pinch": True}):
             self.assertFalse(is_gun_hand(make_hand(**kwargs)), kwargs)
 
-    def test_thumbs_up_start_and_v_coin(self):
+    def test_thumbs_up_start_thumbs_down_coin_once(self):
+        # 👍 segurado 0,5s = START uma vez; segurar não repete.
         g = GestureMachine()
         g.update(make_hand(thumbs_up=True), 0.0)
-        self.assertEqual(g.update(make_hand(thumbs_up=True), 0.8),
+        self.assertEqual(g.update(make_hand(thumbs_up=True), 0.4), [])
+        self.assertEqual(g.update(make_hand(thumbs_up=True), 0.55),
                          [GestureEvent.START])
+        self.assertEqual(g.update(make_hand(thumbs_up=True), 2.0), [])
+        # 👎 segurado 0,5s = COIN uma vez.
         g2 = GestureMachine()
-        g2.update(make_hand(v_sign=True), 0.0)
-        self.assertEqual(g2.update(make_hand(v_sign=True), 0.8),
+        g2.update(make_hand(thumbs_down=True), 0.0)
+        self.assertEqual(g2.update(make_hand(thumbs_down=True), 0.55),
                          [GestureEvent.COIN])
+        self.assertEqual(g2.update(make_hand(thumbs_down=True), 2.0), [])
+        # Punho de mira e "V" não são start/coin.
+        for kwargs in ({"fist": True}, {"v_sign": True}):
+            g3 = GestureMachine()
+            g3.update(make_hand(**kwargs), 0.0)
+            self.assertEqual(g3.update(make_hand(**kwargs), 1.0), [],
+                             kwargs)
 
     def test_no_hand_resets(self):
         g = GestureMachine()
