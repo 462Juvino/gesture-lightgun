@@ -40,16 +40,13 @@ class HandTracker:
                 model_complexity=0, min_detection_confidence=0.5,
                 min_tracking_confidence=0.5)
         else:
-            if not Path(model_path).exists():
-                raise RuntimeError(
-                    "sua versão do mediapipe usa a API Tasks e precisa do "
-                    f"modelo {model_path}. Baixe de:\n  {MODEL_URL}\n"
-                    "e coloque na pasta do programa (ou use --model).")
+            from .model_download import ensure_model
+            resolved = str(ensure_model(model_path))
             from mediapipe.tasks import python as mp_python
             from mediapipe.tasks.python import vision
             options = vision.HandLandmarkerOptions(
                 base_options=mp_python.BaseOptions(
-                    model_asset_path=model_path),
+                    model_asset_path=resolved),
                 running_mode=vision.RunningMode.VIDEO,
                 num_hands=2)
             self._tasks = vision.HandLandmarker.create_from_options(options)

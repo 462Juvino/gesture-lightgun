@@ -141,14 +141,10 @@ No Linux, a saída virtual usa `python-evdev` (já está no
 `requirements.txt` com marcador de plataforma) e precisa de permissão em
 `/dev/uinput` — veja [docs/batocera.md](docs/batocera.md).
 
-Se a sua versão do MediaPipe for a nova (API Tasks), baixe o modelo da mão
-e coloque na pasta do programa:
-
-```bash
-curl -L -o hand_landmarker.task https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
-```
-
-(Versões clássicas do MediaPipe com `solutions.hands` não precisam disso.)
+O modelo da mão (MediaPipe Tasks) **baixa sozinho na primeira vez**,
+com progresso, para o cache do usuário
+(Windows: `%LOCALAPPDATA%\MaoNaMira`, Linux: `~/.cache/mao-na-mira`).
+Sem internet ele avisa claro e tenta de novo ao abrir.
 
 ## Uso
 
@@ -251,11 +247,16 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
 
 MIT — veja [LICENSE](LICENSE).
 
-## Instalação fácil (leigo)
+## Instalação fácil (leigo) — 3 passos
 
-- **Windows:** baixe `MaoNaMira.exe` (Actions → Build MaoNaMira.exe →
-  artefato) e dê dois cliques — sem CMD, sem instalar Python. Para gerar
-  você mesmo: dois cliques em `installer/build-windows.bat`.
+1. Baixe o projeto (Code → Download ZIP no GitHub) e extraia.
+2. **Windows:** dois cliques em **`MaoNaMira.bat`** — ele acha o Python
+   (mesmo fora do PATH), instala tudo na primeira vez e abre o programa.
+   Sem PowerShell, sem digitar comando. (Precisa do Python instalado:
+   python.org, marcando "Add python.exe to PATH" ajuda, mas não é
+   obrigatório.) **Linux:** `./installer/instalar-linux.sh`.
+3. Levante a mão da mira e segure — o modelo baixa sozinho na
+   primeira vez. Pronto.
 - **Linux:** `./installer/instalar-linux.sh` cria venv + atalho
   "Mão na Mira". **Batocera:** mesmo script num venv em `/userdata`
   (backup antes se o disco estiver ruim — ver docs/batocera.md).
