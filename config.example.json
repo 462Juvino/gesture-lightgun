@@ -6,6 +6,7 @@
   "mirror": true,
   "aim_mode": "hand",
   "aim_point": "palm",
+  "main_hand": "auto",
   "object_color": "vermelho",
   "color_tolerance": 12,
   "color_min_area": 0.0015,

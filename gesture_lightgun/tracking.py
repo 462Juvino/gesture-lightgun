@@ -6,7 +6,9 @@ Dois caminhos, nesta ordem:
 2. MediaPipe Tasks (HandLandmarker) — versões novas; precisa do arquivo
    hand_landmarker.task (download documentado no README).
 
-A interface é a mesma: process(frame_bgr) -> lista de (x, y) 0..1 ou None.
+A interface é a mesma: process_all(frame_bgr) -> lista de
+HandObservation (landmarks 0..1 + lado esquerdo/direito do MediaPipe,
+usado pela trava da mão principal em hand_lock.py).
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ import time
 from pathlib import Path
 
 from .gestures import Point
+from .hand_lock import HandObservation, normalize_side
 
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/"
              "hand_landmarker/hand_landmarker/float16/1/"
@@ -54,18 +57,28 @@ class HandTracker:
 
     def process(self, frame_bgr) -> list[Point] | None:
         hands = self.process_all(frame_bgr)
-        return hands[0] if hands else None
+        return hands[0].landmarks if hands else None
 
-    def process_all(self, frame_bgr) -> list[list[Point]]:
-        """Todas as mãos (até 2): a 2ª serve à pausa 🙏."""
+    def process_all(self, frame_bgr) -> list[HandObservation]:
+        """Todas as mãos (até 2) com lado: a trava da mão principal
+        decide qual mira; a outra só recarrega/pausa."""
         import cv2
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         if self._solutions is not None:
             result = self._solutions.process(rgb)
             if not result.multi_hand_landmarks:
                 return []
-            return [[(p.x, p.y) for p in h.landmark]
-                    for h in result.multi_hand_landmarks]
+            handedness = result.multi_handedness or []
+            hands = []
+            for i, h in enumerate(result.multi_hand_landmarks):
+                side, score = None, 1.0
+                if i < len(handedness) and handedness[i].classification:
+                    cls = handedness[i].classification[0]
+                    side = normalize_side(getattr(cls, "label", None))
+                    score = float(getattr(cls, "score", 1.0) or 0.0)
+                hands.append(HandObservation(
+                    [(p.x, p.y) for p in h.landmark], side, score))
+            return hands
         # Tasks (modo VIDEO exige timestamp crescente em ms)
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB,
                                data=rgb)
@@ -73,7 +86,18 @@ class HandTracker:
         result = self._tasks.detect_for_video(image, ts_ms)
         if not result.hand_landmarks:
             return []
-        return [[(p.x, p.y) for p in h] for h in result.hand_landmarks]
+        handedness = getattr(result, "handedness", None) or []
+        hands = []
+        for i, h in enumerate(result.hand_landmarks):
+            side, score = None, 1.0
+            if i < len(handedness) and handedness[i]:
+                cls = handedness[i][0]
+                side = normalize_side(getattr(cls, "category_name", None)
+                                      or getattr(cls, "label", None))
+                score = float(getattr(cls, "score", 1.0) or 0.0)
+            hands.append(HandObservation(
+                [(p.x, p.y) for p in h], side, score))
+        return hands
 
     def close(self) -> None:
         if self._solutions is not None:

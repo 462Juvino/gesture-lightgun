@@ -6,10 +6,17 @@ fechar clica, punho alto volta; 🙏 mãos juntas no peito = pausa.
 - hand (padrão): centro da palma via MediaPipe.
 - color: objeto colorido opcional — flick dele pra cima atira.
 
+Mão principal travada (v0.7, hand_lock.py): na abertura, levante a
+mão da mira (ou fixe com --main-hand direita|esquerda/config). Ela
+fica travada por lado+posição+continuidade; a outra mão nunca rouba
+mira/menu, só recarrega (encostar no punho) e pausa 🙏. Se a mão da
+mira some, a mira espera e retoma da mesma mão ao reaparecer.
+
 Janela de preview mostra a mira, o estado do gesto e o FPS.
-Teclas na janela: q sai, m alterna jogo/menu, c recalibra, o cor do
-objeto, 1 start, 5 coin (reserva pelo teclado), espaço captura o
-canto durante a calibração / amostra a cor no centro.
+Teclas na janela: q sai, m alterna jogo/menu, h recalibra/troca a
+mão da mira, c recalibra cantos, o cor do objeto, 1 start, 5 coin
+(reserva pelo teclado), espaço captura o canto durante a calibração
+/ amostra a cor no centro.
 """
 from __future__ import annotations
 
@@ -23,6 +30,7 @@ from .color_tracking import (ColorAimTracker, ObjectRecoil,
 from .config import Config
 from .gestures import (GestureEvent, GestureMachine, hand_state,
                        is_gun_hand, pinch_ratio)
+from .hand_lock import HandObservation, MainHandLock, anatomical_side
 from .outputs import create_output
 from .smoothing import AimSmoother
 from .tracking import HandTracker, aim_point
@@ -46,6 +54,7 @@ def run(cfg: Config, calibrate_first: bool = False,
     smoother = AimSmoother(cfg.min_cutoff, cfg.beta, cfg.deadzone,
                            cfg.predict_ms)
     gestures = GestureMachine(cfg.gestures)
+    hand_lock = MainHandLock(cfg.main_hand)
     calibrating: list[tuple[float, float]] = [] if calibrate_first else []
     calibrating_active = calibrate_first
     color_mode = cfg.aim_mode == "color"
@@ -65,8 +74,15 @@ def run(cfg: Config, calibrate_first: bool = False,
         aim_desc = (f"objeto {cfg.object_color}" if color_mode
                     else "mão")
         print(f"Saída: {out.name} | câmera {cfg.camera} | mira: "
-              f"{aim_desc} | {cfg.gestures.context} (m alterna) | q sai, c recalibra, o cor, "
+              f"{aim_desc} | {cfg.gestures.context} (m alterna) | q sai, "
+              "h troca a mão da mira, c recalibra cantos, o cor, "
               "1 start, 5 coin")
+        side_pt = {"right": "DIREITA", "left": "ESQUERDA"}.get(
+            cfg.main_hand)
+        print("Mão principal: levante a mão "
+              + (f"{side_pt} " if side_pt else "da mira ")
+              + "e segure um instante p/ travar. A outra mão só "
+                "recarrega/pausa e nunca rouba a mira.")
         if color_calibrating:
             print("Calibração da cor: segure o objeto no CENTRO da "
                   "câmera (dentro da caixa) e aperte ESPAÇO.")
@@ -88,9 +104,24 @@ def run(cfg: Config, calibrate_first: bool = False,
 
                 if cfg.mirror:
                     frame = cv2.flip(frame, 1)
-                hands = tracker.process_all(frame)
-                landmarks = hands[0] if hands else None
-                second = hands[1] if len(hands) > 1 else None
+                observed = tracker.process_all(frame)
+                if not cfg.mirror:
+                    # Rótulo do MediaPipe assume selfie espelhada;
+                    # sem espelho, inverte p/ o lado real do jogador.
+                    observed = [HandObservation(
+                        o.landmarks,
+                        anatomical_side(o.side, mirrored=False),
+                        o.side_score) for o in observed]
+                lock = hand_lock.update(observed, now)
+                if lock.just_locked:
+                    print("Mão da mira travada"
+                          + (f": {lock.side}" if lock.side else "")
+                          + ". Outra mão só recarrega/pausa; "
+                            "tecla h troca.")
+                elif lock.just_reacquired:
+                    print("Mão da mira voltou: retomando da mesma mão.")
+                landmarks = lock.main.landmarks if lock.main else None
+                second = lock.other.landmarks if lock.other else None
                 state = "sem mão"
                 aim_screen = None
                 aim_cam = None      # ponto de mira no quadro da câmera
@@ -178,13 +209,28 @@ def run(cfg: Config, calibrate_first: bool = False,
                         state = (f"objeto {cfg.object_color} não visto: "
                                  "mostre o objeto colorido p/ câmera")
 
+                banner = None
+                if lock.state == "waiting":
+                    want = {"right": "DIREITA",
+                            "left": "ESQUERDA"}.get(hand_lock.preferred)
+                    banner = ("LEVANTE A MAO " + (want or "DA MIRA")
+                              + " E SEGURE")
+                    state = ("esperando a mão da mira levantar "
+                             "(outra mão não vale)")
+                elif lock.state == "lost":
+                    banner = "MAO DA MIRA SUMIU: ESPERANDO A MESMA"
+                    if not color_mode:
+                        state = ("mão da mira sumiu: mira parada, "
+                                 "esperando a mesma mão")
                 _draw_preview(cv2, frame, landmarks, aim_screen,
                               f"{state} | atraso frame {(now-frame_t)*1000:.0f}ms",
                               fps_ema, gestures.hold_progress(),
                               shot_flash=now - last_shot_t < 0.25,
                               color_tracker=color_tracker if color_mode
                               else None,
-                              color_calibrating=color_calibrating)
+                              color_calibrating=color_calibrating,
+                              other_landmarks=second,
+                              main_side=lock.side, banner=banner)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break
@@ -192,6 +238,15 @@ def run(cfg: Config, calibrate_first: bool = False,
                     gestures.set_context(
                         "menu" if gestures.context == "game" else "game")
                     print(f"Contexto: {gestures.context}")
+                elif key == ord("h"):
+                    # Trocar a mão da mira: solta a trava e a próxima
+                    # mão levantada (qualquer lado) vira a principal.
+                    hand_lock.recalibrate()
+                    gestures.reset()
+                    smoother.reset()
+                    calib_was_fist = False
+                    print("Recalibrando a mão da mira: levante a mão "
+                          "que vai mirar e segure um instante.")
                 elif key == ord("c"):
                     calibrating, calibrating_active = [], True
                     color_calibrating = False
@@ -255,7 +310,8 @@ def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
 
 def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                   progress=None, shot_flash=False, color_tracker=None,
-                  color_calibrating=False) -> None:
+                  color_calibrating=False, other_landmarks=None,
+                  main_side=None, banner=None) -> None:
     h, w = frame.shape[:2]
     if color_tracker is not None and color_tracker.last_mask is not None:
         # Máscara da cor por cima (translúcida) + contorno do objeto.
@@ -284,9 +340,29 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                       (0, 255, 255), 3)
         cv2.putText(frame, "objeto aqui + ESPACO", (x0 - 40, y0 - 12),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+    if other_landmarks:
+        # Outra mão (laranja): só recarga/pausa, nunca mira.
+        for x, y in other_landmarks:
+            cv2.circle(frame, (int(x * w), int(y * h)), 3,
+                       (0, 140, 255), -1)
+        ox, oy = other_landmarks[9]
+        cv2.putText(frame, "outra (recarga/pausa)",
+                    (int(ox * w) - 60, int(oy * h) + 34),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 140, 255), 2)
     if landmarks:
         for x, y in landmarks:
             cv2.circle(frame, (int(x * w), int(y * h)), 3, (0, 255, 0), -1)
+        px, py = landmarks[9]
+        side_pt = {"right": " DIREITA", "left": " ESQUERDA"}.get(
+            main_side, "")
+        cv2.putText(frame, f"MAO DA MIRA{side_pt}",
+                    (int(px * w) - 60, int(py * h) - 40),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+    if banner:
+        cv2.rectangle(frame, (0, h // 2 - 44), (w - 1, h // 2 + 16),
+                      (0, 0, 0), -1)
+        cv2.putText(frame, banner, (24, h // 2),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 3)
     if aim_screen:
         cx, cy = int(aim_screen[0] * w), int(aim_screen[1] * h)
         cv2.drawMarker(frame, (cx, cy), (0, 0, 255),

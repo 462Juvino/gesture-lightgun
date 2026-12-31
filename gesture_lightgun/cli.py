@@ -26,6 +26,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="saída virtual (padrão: automática)")
     p.add_argument("--aim", choices=["index", "palm"],
                    help="ponto de mira: indicador ou palma")
+    p.add_argument("--main-hand",
+                   choices=["auto", "right", "left",
+                            "direita", "esquerda"],
+                   help="mão principal travada: auto=levante a mão da "
+                        "mira na abertura (padrão), right/direita ou "
+                        "left/esquerda=só aquela trava e nunca perde "
+                        "a mira p/ outra; tecla h na preview "
+                        "recalibra/troca na hora")
     p.add_argument("--aim-mode", choices=["hand", "color"],
                    help="mira: hand=mão (padrão), color=objeto colorido "
                         "segurado na mão (ex.: controle da TV)")
@@ -70,7 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    cfg = Config.load(args.config) if args.config else Config()
+    try:
+        cfg = Config.load(args.config) if args.config else Config()
+    except (ValueError, OSError) as exc:
+        print(f"Erro no config: {exc}", file=sys.stderr)
+        return 2
     cfg.config_file = args.config or "config.json"
     if args.camera is not None:
         cfg.camera = args.camera
@@ -86,6 +98,9 @@ def main(argv: list[str] | None = None) -> int:
         cfg.output = args.output
     if args.aim:
         cfg.aim_point = args.aim
+    if args.main_hand:
+        from .hand_lock import normalize_preferred
+        cfg.main_hand = normalize_preferred(args.main_hand)
     if args.no_mirror:
         cfg.mirror = False
     if args.model:

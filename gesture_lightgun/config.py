@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .gestures import GestureConfig
+from .hand_lock import normalize_preferred
 
 
 @dataclass
@@ -17,6 +18,10 @@ class Config:
     mirror: bool = True            # espelhar = apontar natural (selfie)
     aim_mode: str = "hand"         # "hand" (mão) ou "color" (objeto colorido)
     aim_point: str = "palm"        # centro da palma 1:1 (padrão v0.5)
+    # Mão principal travada (v0.7): auto = levante a mão da mira na
+    # abertura; right/direita ou left/esquerda = só aquela trava.
+    # Trocar na hora: tecla h na preview (recalibra).
+    main_hand: str = "auto"
     # Mira por objeto colorido segurado na mão (aim_mode="color")
     object_color: str = "vermelho"  # preset: vermelho/laranja/amarelo/
                                     # verde/azul/rosa
@@ -39,6 +44,9 @@ class Config:
     deadzone: float = 0.0          # sem zona morta: cursor segue a mão
     predict_ms: float = 16.0       # previsão curta ~1 frame
     gestures: GestureConfig = field(default_factory=GestureConfig)
+
+    def __post_init__(self) -> None:
+        self.main_hand = normalize_preferred(self.main_hand)
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":

@@ -48,6 +48,12 @@ fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
 ✊⬆ punho alto segurado volta (Esc). Pinça e recuo só como opção
 (`--shoot-mode pinch|recoil|both`); padrão é `open`.
 
+**Mão principal travada (v0.7):** ao abrir, levante a mão da mira e
+segure um instante (ou fixe com `--main-hand direita|esquerda` /
+`"main_hand"` no config). Mira e menu são só dela; a outra mão só
+recarrega/pausa e nunca rouba a mira — se a mão da mira some, espera
+a mesma voltar. Tecla **h** na preview troca/recalibra a mão.
+
 
 ## Passo a passo sugerido
 

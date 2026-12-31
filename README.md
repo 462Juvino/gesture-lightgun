@@ -55,6 +55,38 @@ fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
 > desarma, punho alto volta). No jogo, fechar é mirar e abrir é atirar.
 > 🙏 mãos abertas juntas no peito seguradas pausam; recarga é outra mão encostando no punho que mira, toque breve — não confunde.
 
+### 🔒 Mão principal travada (v0.7)
+
+Na abertura aparece **"LEVANTE A MÃO DA MIRA E SEGURE"**: levante a mão
+que vai mirar e segure um instante — ela fica **travada** como mão
+principal (identidade por lado direito/esquerdo + posição +
+continuidade do movimento). A partir daí:
+
+- **Mira e menu são só dela**: ✊ punho mira, ✋ abriu atira; no menu,
+  aberta arma e fechar clica — sempre a mão travada, mesmo cruzando
+  as mãos ou com a outra colada na mira.
+- **A outra mão só recarrega e pausa**: encostar no punho recarrega,
+  🙏 as duas abertas juntas no peito pausam. Ela nunca rouba a mira.
+- **Se a mão da mira some**, a mira para e espera: a outra mão sozinha
+  não mira, não atira e não clica. Quando a **mesma** mão reaparece
+  (mesmo em outro lugar do quadro), a mira retoma dela.
+- Na preview, a mão da mira aparece verde com o rótulo
+  **MAO DA MIRA DIREITA/ESQUERDA** e a outra em laranja
+  ("outra (recarga/pausa)").
+
+Escolher/trocar a mão:
+
+```bash
+# Fixar o lado desde a abertura (só aquela mão trava)
+python -m gesture_lightgun --main-hand direita   # ou esquerda
+# No config.json:  "main_hand": "direita"  (auto|direita|esquerda)
+```
+
+Sem fixar (`auto`, padrão), trava a mão que você levantar; se as duas
+subirem juntas na mesma altura, ele espera uma se destacar. Para
+**trocar na hora**, aperte **h** na janela de preview e levante a
+outra mão — recalibra sem fechar o programa.
+
 ### 🎨 Mira por objeto colorido (v0.4)
 
 Segurar um objeto de cor viva na mão — controle da TV, brinquedo,
@@ -135,10 +167,13 @@ python -m gesture_lightgun --camera 1 --fps 60 --context menu
 python -m gesture_lightgun --config config.json
 python -m gesture_lightgun --color verde        # mira pelo objeto
 python -m gesture_lightgun --calibrate-color    # amostrar a cor real
+python -m gesture_lightgun --main-hand direita  # mão da mira fixa
 ```
 
-Na janela de preview: **q** sai, **m** jogo/menu, **c** recalibra, **o**
-calibra a cor do objeto, **1** start, **5** coin.
+Ao abrir, levante a mão da mira e segure um instante p/ travar (ver
+"Mão principal travada"). Na janela de preview: **q** sai, **m**
+jogo/menu, **h** troca/recalibra a mão da mira, **c** recalibra os
+cantos, **o** calibra a cor do objeto, **1** start, **5** coin.
 A calibração fica salva em `calibration.json`.
 
 Dicas de enquadramento: câmera perto da TV, apontada para você, boa luz no
@@ -189,8 +224,9 @@ python -m unittest discover -s tests -v   # ou: pytest
 ```
 
 Cobrem suavização, calibração, a máquina de gestos com landmarks
-sintéticos e a mira por objeto colorido com frames sintéticos (sem
-câmera). Câmera real, Batocera e RetroBat reais ainda
+sintéticos, a trava da mão principal (cruzar as mãos, mão da mira
+sumir, outra mão colada na mira, recalibrar/trocar) e a mira por
+objeto colorido com frames sintéticos (sem câmera). Câmera real, Batocera e RetroBat reais ainda
 precisam de teste no hardware — relatos são bem-vindos nas issues.
 
 ## Roadmap
@@ -200,7 +236,10 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    **v0.3:** 👉 mão-arma mira, 🔫 recuo atira.
    **v0.4:** 🎨 mira por objeto colorido + calibração de cor.
    **v0.5:** ✊ punho mira 1:1, ✋ abriu atira, menu armar-e-fechar, 🙏 pausa.
-   **v0.6 (esta):** recarga encostando a outra mão no punho (`--reload-mode hands|down|off`).
+   **v0.6:** recarga encostando a outra mão no punho (`--reload-mode hands|down|off`).
+   **v0.7 (esta):** mão principal travada — levante a mão da mira na abertura
+   (`--main-hand auto|direita|esquerda`, tecla **h** troca); outra mão só
+   recarrega/pausa, nunca rouba mira/menu; sumiu, espera a mesma voltar.
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.
