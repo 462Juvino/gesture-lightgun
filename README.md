@@ -38,6 +38,7 @@ Calibração de 4 cantos (`--calibrate`) é opcional.
 | 🙏 duas mãos **abertas** juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
 | 🎨 objeto colorido na mão (`--color ...`, opcional) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
 | ✊+✋ outra mão encosta no punho que mira (toque breve) | **recarregar** (clique direito/fora da tela), uma vez; afastar rearma |
+| ✋⬆ mão da mira **aberta e alta**, segurada 1s | **abre/fecha o menu de gestos** (ajuda) na preview; repetir fecha |
 | 👍 joinha segurado | Start (tecla 1) |
 | ✌ "V" segurado | Coin (tecla 5) |
 
@@ -54,6 +55,13 @@ fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
 > botão arma e fechar clica (chegar fechado não faz nada, coçar
 > desarma, punho alto volta). No jogo, fechar é mirar e abrir é atirar.
 > 🙏 mãos abertas juntas no peito seguradas pausam; recarga é outra mão encostando no punho que mira, toque breve — não confunde.
+>
+> **Ajuda (v0.9):** levante a mão da mira **aberta e alta** e segure
+> 1s — abre o **menu de gestos** na janela de preview (mirar, atirar,
+> recarregar, pausa, menu, voltar, teclas). Repetir o gesto fecha.
+> Com a ajuda aberta, mira e gestos do jogo ficam parados. Abrir a
+> mão a partir do punho mirando continua sendo **tiro**, não ajuda:
+> para abrir a ajuda, baixe a mão aberta e levante aberta de novo.
 
 ### 🔒 Mão principal travada (v0.7)
 
@@ -72,7 +80,9 @@ continuidade do movimento). A partir daí:
   (mesmo em outro lugar do quadro), a mira retoma dela.
 - Na preview, a mão da mira aparece verde com o rótulo
   **MAO DA MIRA DIREITA/ESQUERDA** e a outra em laranja
-  ("outra (recarga/pausa)").
+  ("outra (recarga/pausa)"). O lado é o **seu**: com a câmera
+  espelhada (padrão), sua mão direita é DIREITA (o rótulo cru do
+  MediaPipe vem invertido e o programa corrige — v0.9).
 
 Escolher/trocar a mão:
 
@@ -233,9 +243,14 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    **v0.4:** 🎨 mira por objeto colorido + calibração de cor.
    **v0.5:** ✊ punho mira 1:1, ✋ abriu atira, menu armar-e-fechar, 🙏 pausa.
    **v0.6:** recarga encostando a outra mão no punho (`--reload-mode hands|down|off`).
-   **v0.7 (esta):** mão principal travada — levante a mão da mira na abertura
+   **v0.7:** mão principal travada — levante a mão da mira na abertura
    (`--main-hand auto|direita|esquerda`, tecla **h** troca); outra mão só
    recarrega/pausa, nunca rouba mira/menu; sumiu, espera a mesma voltar.
+   **v0.8:** instalação leigo — modelo baixa sozinho, `MaoNaMira.bat`
+   dois cliques.
+   **v0.9 (esta):** lado corrigido no espelho (sua direita = DIREITA),
+   ✋⬆ mão aberta alta 1s abre/fecha o menu de gestos na preview,
+   log "mão voltou" só em transição real (debounce, sem spam).
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.

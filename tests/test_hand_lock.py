@@ -187,9 +187,31 @@ class TestRecalibrateAndConfig(unittest.TestCase):
         self.assertEqual(normalize_preferred(args.main_hand), "left")
 
     def test_anatomical_side_mirror(self):
-        self.assertEqual(anatomical_side("Right", mirrored=True), "right")
-        self.assertEqual(anatomical_side("Right", mirrored=False), "left")
+        # Teste real Rafael: câmera espelhada, levantou a DIREITA e o
+        # MediaPipe falou "left" -> inverte p/ o usuário.
+        self.assertEqual(anatomical_side("Left", mirrored=True), "right")
+        self.assertEqual(anatomical_side("Right", mirrored=True), "left")
+        self.assertEqual(anatomical_side("Right", mirrored=False),
+                         "right")
         self.assertIsNone(anatomical_side(None, mirrored=True))
+
+    def test_reacquired_log_debounce_flicker_vs_real(self):
+        lock, _ = lock_right()
+        # Piscou: some 0,1s e volta várias vezes -> nunca "voltou".
+        t = 0.4
+        for _ in range(5):
+            result = lock.update([], t)
+            self.assertEqual(result.state, "lost")
+            result = lock.update([raised("right")], t + 0.1)
+            self.assertEqual(result.state, "locked")
+            self.assertFalse(result.just_reacquired)
+            t += 0.3
+        # Sumiu de verdade (>0,5s): volta uma vez, loga uma vez.
+        lock.update([], t)
+        result = lock.update([raised("right")], t + 2.0)
+        self.assertTrue(result.just_reacquired)
+        result = lock.update([raised("right")], t + 2.1)
+        self.assertFalse(result.just_reacquired)
 
 
 class TestGesturesWithLockedHand(unittest.TestCase):
@@ -259,9 +281,11 @@ class TestGesturesWithLockedHand(unittest.TestCase):
         _, events = self._step(lock, g2, [other_open], 3.4)
         self.assertEqual(events, [])
         # Mesma mão volta já aberta: não atira sozinha (sem punho antes).
+        # Sumiu só 0,4s (< debounce): retoma sem logar "voltou".
         back_open = obs(shift(make_hand(), 0.2, -0.1), "right")
         result, events = self._step(lock, g2, [back_open], 3.6)
-        self.assertTrue(result.just_reacquired)
+        self.assertEqual(result.state, "locked")
+        self.assertFalse(result.just_reacquired)
         self.assertEqual(events, [])
 
 

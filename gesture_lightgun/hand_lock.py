@@ -58,12 +58,14 @@ def normalize_preferred(value: str | None) -> str:
 def anatomical_side(label: str | None, mirrored: bool) -> str | None:
     """Lado anatômico do jogador a partir do rótulo do MediaPipe.
 
-    O MediaPipe rotula assumindo imagem espelhada (selfie). Como o app
-    espelha o quadro antes de rastrear (padrão), o rótulo já é o lado
-    real; sem espelho (``--no-mirror``) o rótulo vem invertido.
+    Teste real (Rafael, câmera espelhada padrão): levantou a mão
+    DIREITA e o programa falou "left". Com o quadro espelhado antes
+    de rastrear, o rótulo vem invertido p/ o usuário — inverte aqui
+    p/ direita dele ser "right"/DIREITA. Sem espelho
+    (``--no-mirror``), o rótulo já é o lado real.
     """
     side = normalize_side(label)
-    if side is None or mirrored:
+    if side is None or not mirrored:
         return side
     return "left" if side == "right" else "right"
 
@@ -104,6 +106,9 @@ class MainHandLock:
     continuity_base: float = 0.20
     continuity_speed: float = 1.5  # folga extra por segundo sem ver
     continuity_max: float = 0.50
+    # Debounce do "voltou": sumir por um piscar (< isto) e reaparecer
+    # não é transição real — não loga (spam no teste real do Rafael).
+    reacquire_min_lost_s: float = 0.5
 
     state: str = field(default="waiting", init=False)
     side: str | None = field(default=None, init=False)
@@ -113,6 +118,7 @@ class MainHandLock:
     _candidate_side: str | None = field(default=None, init=False)
     _candidate_palm: Point | None = field(default=None, init=False)
     _candidate_since: float | None = field(default=None, init=False)
+    _lost_since: float | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         self.preferred = normalize_preferred(self.preferred)
@@ -135,6 +141,7 @@ class MainHandLock:
         self._candidate_side = None
         self._candidate_palm = None
         self._candidate_since = None
+        self._lost_since = None
 
     # --- passo principal ------------------------------------------
     def update(self, hands, t: float) -> LockResult:
@@ -225,6 +232,8 @@ class MainHandLock:
 
         candidates = [o for o in obs if eligible(o)]
         if not candidates:
+            if self.state != "lost":
+                self._lost_since = t  # só a transição marca o início
             self.state = "lost"
             # Outra mão pode estar visível, mas sem a principal ela
             # não mira, não clica, não recarrega e não pausa sozinha.
@@ -234,11 +243,17 @@ class MainHandLock:
         main = min(candidates,
                    key=lambda o: _dist(o.palm, predicted)
                    if predicted is not None else 0.0)
-        reacquired = self.state == "lost"
+        was_lost = self.state == "lost"
+        # Só transição real conta como "voltou": piscou (< debounce)
+        # e reapareceu não loga; sumiu de verdade, loga uma vez.
+        reacquired = (was_lost and self._lost_since is not None
+                      and t - self._lost_since
+                      >= self.reacquire_min_lost_s)
+        self._lost_since = None
         if self.side is None and main.side is not None:
             self.side = main.side  # aprendeu o lado: trava mais forte
         if (self._last_palm is not None and 0 < dt <= 0.5
-                and not reacquired):
+                and not was_lost):
             vx = (main.palm[0] - self._last_palm[0]) / dt
             vy = (main.palm[1] - self._last_palm[1]) / dt
             speed = math.hypot(vx, vy)
@@ -246,7 +261,7 @@ class MainHandLock:
                 vx, vy = vx * 2.0 / speed, vy * 2.0 / speed
             self._velocity = (0.5 * self._velocity[0] + 0.5 * vx,
                               0.5 * self._velocity[1] + 0.5 * vy)
-        elif reacquired:
+        elif was_lost:
             self._velocity = (0.0, 0.0)
         self.state = "locked"
         self._last_palm = main.palm

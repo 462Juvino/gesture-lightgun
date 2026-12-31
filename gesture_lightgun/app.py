@@ -12,6 +12,10 @@ fica travada por lado+posição+continuidade; a outra mão nunca rouba
 mira/menu, só recarrega (encostar no punho) e pausa 🙏. Se a mão da
 mira some, a mira espera e retoma da mesma mão ao reaparecer.
 
+Ajuda (v0.9): ✋⬆ mão principal aberta e alta segurada 1s abre o
+menu de gestos na preview; repetir fecha. Com a ajuda aberta, mira
+e gestos do jogo ficam parados (só o gesto de fechar vale).
+
 Janela de preview mostra a mira, o estado do gesto e o FPS.
 Teclas na janela: q sai, m alterna jogo/menu, h recalibra/troca a
 mão da mira, c recalibra cantos, o cor do objeto, 1 start, 5 coin
@@ -28,8 +32,8 @@ from .camera import Camera
 from .color_tracking import (ColorAimTracker, ObjectRecoil,
                              sample_center_color)
 from .config import Config
-from .gestures import (GestureEvent, GestureMachine, hand_state,
-                       is_gun_hand, pinch_ratio)
+from .gestures import (GestureEvent, GestureMachine, HelpMenuToggle,
+                       hand_state, is_gun_hand, pinch_ratio)
 from .hand_lock import HandObservation, MainHandLock, anatomical_side
 from .outputs import create_output
 from .smoothing import AimSmoother
@@ -54,6 +58,7 @@ def run(cfg: Config, calibrate_first: bool = False,
     smoother = AimSmoother(cfg.min_cutoff, cfg.beta, cfg.deadzone,
                            cfg.predict_ms)
     gestures = GestureMachine(cfg.gestures)
+    help_menu = HelpMenuToggle()
     hand_lock = MainHandLock(cfg.main_hand)
     calibrating: list[tuple[float, float]] = [] if calibrate_first else []
     calibrating_active = calibrate_first
@@ -105,17 +110,18 @@ def run(cfg: Config, calibrate_first: bool = False,
                 if cfg.mirror:
                     frame = cv2.flip(frame, 1)
                 observed = tracker.process_all(frame)
-                if not cfg.mirror:
-                    # Rótulo do MediaPipe assume selfie espelhada;
-                    # sem espelho, inverte p/ o lado real do jogador.
-                    observed = [HandObservation(
-                        o.landmarks,
-                        anatomical_side(o.side, mirrored=False),
-                        o.side_score) for o in observed]
+                # Lado p/ o usuário: câmera espelhada inverte o rótulo
+                # do MediaPipe (direita do Rafael falava "left").
+                observed = [HandObservation(
+                    o.landmarks,
+                    anatomical_side(o.side, mirrored=cfg.mirror),
+                    o.side_score) for o in observed]
                 lock = hand_lock.update(observed, now)
                 if lock.just_locked:
+                    side_pt = {"right": "DIREITA",
+                               "left": "ESQUERDA"}.get(lock.side)
                     print("Mão da mira travada"
-                          + (f": {lock.side}" if lock.side else "")
+                          + (f": {side_pt}" if side_pt else "")
                           + ". Outra mão só recarrega/pausa; "
                             "tecla h troca.")
                 elif lock.just_reacquired:
@@ -126,9 +132,18 @@ def run(cfg: Config, calibrate_first: bool = False,
                 aim_screen = None
                 aim_cam = None      # ponto de mira no quadro da câmera
 
+                # --- Ajuda: mão principal aberta alta 1s alterna ---
+                if help_menu.update(landmarks, now, second):
+                    gestures.reset()  # nada armado vaza p/ jogo/menu
+                    smoother.reset()
+                    print("Menu de gestos (ajuda) "
+                          + ("aberto: repita o gesto p/ fechar."
+                             if help_menu.visible else "fechado."))
+                help_open = help_menu.visible
+
                 # --- Mira pelo objeto colorido (modo color) ---
                 object_held = False
-                if color_mode and not color_calibrating:
+                if color_mode and not color_calibrating and not help_open:
                     aim_cam, object_held = color_tracker.update(frame, now)
                     if aim_cam is not None and not calibrating_active:
                         # 🔫 Flick do objeto pra cima = tiro.
@@ -154,7 +169,10 @@ def run(cfg: Config, calibrate_first: bool = False,
                             "fist": "PUNHO (mirando)",
                             "other": "mao"}[hand_state(landmarks)]
                     state = f"[{gestures.context}] {icon}"
-                    if not calibrating_active and not color_calibrating:
+                    if help_open:
+                        state = "ajuda aberta (gestos parados)"
+                        gestures.update(None, now)
+                    elif not calibrating_active and not color_calibrating:
                         for event in gestures.update(landmarks, now, second):
                             # Não duplicar tiro objeto+mão no mesmo flick.
                             if event is GestureEvent.SHOOT and \
@@ -190,7 +208,7 @@ def run(cfg: Config, calibrate_first: bool = False,
                                 calibration.save(cfg.calibration_file)
                                 calibrating_active = False
                                 print("Calibração salva! Mira pronta.")
-                elif aim_cam is not None:
+                elif aim_cam is not None and not help_open:
                     mx, my = calibration.map(*aim_cam)
                     aim_screen = smoother.update(mx, my, now)
                     out.move(*aim_screen)
@@ -205,7 +223,7 @@ def run(cfg: Config, calibrate_first: bool = False,
                                      f"{state}")
                 else:
                     smoother.reset()
-                    if color_mode:
+                    if color_mode and not help_open:
                         state = (f"objeto {cfg.object_color} não visto: "
                                  "mostre o objeto colorido p/ câmera")
 
@@ -230,7 +248,9 @@ def run(cfg: Config, calibrate_first: bool = False,
                               else None,
                               color_calibrating=color_calibrating,
                               other_landmarks=second,
-                              main_side=lock.side, banner=banner)
+                              main_side=lock.side, banner=banner,
+                              help_visible=help_open,
+                              help_progress=help_menu.progress())
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break
@@ -311,7 +331,8 @@ def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
 def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                   progress=None, shot_flash=False, color_tracker=None,
                   color_calibrating=False, other_landmarks=None,
-                  main_side=None, banner=None) -> None:
+                  main_side=None, banner=None, help_visible=False,
+                  help_progress=None) -> None:
     h, w = frame.shape[:2]
     if color_tracker is not None and color_tracker.last_mask is not None:
         # Máscara da cor por cima (translúcida) + contorno do objeto.
@@ -382,6 +403,46 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
         cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (0, 0, 255), 6)
         cv2.putText(frame, "TIRO!", (w // 2 - 70, 60),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 255), 4)
+    if help_progress is not None and landmarks:
+        # Anel do gesto de ajuda (mão aberta alta segurada).
+        cx, cy = int(landmarks[9][0] * w), int(landmarks[9][1] * h)
+        cv2.circle(frame, (cx, cy), 40, (120, 120, 120), 3)
+        cv2.ellipse(frame, (cx, cy), (40, 40), -90, 0,
+                    int(360 * help_progress), (0, 255, 255), 5)
+        cv2.putText(frame, "AJUDA...", (cx - 42, cy - 52),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+    if help_visible:
+        # Menu de gestos (overlay): repetir o gesto fecha.
+        lines = [
+            "MENU DE GESTOS",
+            "Punho fechado .......... mirar",
+            "Abriu a mao ............ atirar",
+            "Outra mao encosta punho  recarregar",
+            "Maos juntas peito 2,5s . pausa",
+            "Mao aberta alta 1s ..... abre/fecha ajuda",
+            "Menu (tecla M): aberta arma, fechar clica",
+            "Punho alto segurado .... voltar (menu)",
+            "Teclas: q sai  m jogo/menu  h troca mao",
+            "        c cantos  1 start  5 coin",
+        ]
+        pw = min(w - 40, 560)
+        ph = 34 + 30 * len(lines)
+        x0, y0 = (w - pw) // 2, max(36, (h - ph) // 2)
+        overlay = frame.copy()
+        cv2.rectangle(overlay, (x0, y0), (x0 + pw, y0 + ph),
+                      (0, 0, 0), -1)
+        cv2.addWeighted(overlay, 0.82, frame, 0.18, 0, frame)
+        cv2.rectangle(frame, (x0, y0), (x0 + pw, y0 + ph),
+                      (0, 255, 255), 2)
+        for i, line in enumerate(lines):
+            cv2.putText(frame, line, (x0 + 22, y0 + 38 + 30 * i),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.85 if i == 0 else 0.62,
+                        (0, 255, 255) if i == 0 else (255, 255, 255),
+                        2)
+    else:
+        cv2.putText(frame, "mao aberta alta 1s = ajuda", (10, h - 14),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (200, 200, 200), 2)
     cv2.putText(frame, f"{state} | {fps:.0f} fps", (10, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     cv2.imshow("Gesture Lightgun - preview (q sai)", frame)

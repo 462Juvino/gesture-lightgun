@@ -136,6 +136,86 @@ def hand_state(lm: list[Point]) -> str:
 
 
 @dataclass
+class HelpMenuToggle:
+    """✋⬆ Mão principal ABERTA e ALTA segurada 1s abre/fecha a ajuda.
+
+    Repetir o gesto fecha. Não confunde com os outros:
+    - Tiro é punho->abrir na mira: se a mão estava fechada e abriu
+      já alta, esse episódio é tiro e NÃO arma a ajuda (só depois de
+      baixar ou fechar e levantar aberta de novo).
+    - Pausa 🙏 é as duas juntas no peito (y baixo, mãos perto):
+      ajuda exige mão alta e a outra longe.
+    - Recarga é outra mão encostando no punho fechado: ajuda exige
+      mão aberta e a outra longe.
+    - Voltar é punho alto segurado: ajuda exige mão aberta.
+    Uma vez por episódio: segurar aberto alto não fica alternando;
+    baixar (ou fechar) rearma.
+    """
+    hold_s: float = 1.0
+    high_max_y: float = 0.30    # palma acima disso = mão alta
+    rearm_min_y: float = 0.38   # baixar além disso rearma
+    other_min_dist: float = 0.32  # outra mão longe (sem pausa/recarga)
+
+    visible: bool = field(default=False, init=False)
+    _since: float | None = field(default=None, init=False)
+    _latched: bool = field(default=False, init=False)
+    _blocked: bool = field(default=False, init=False)
+    _was_fist: bool = field(default=False, init=False)
+    _last_t: float = field(default=0.0, init=False)
+
+    def progress(self) -> float | None:
+        """0..1 do segurar p/ abrir/fechar (anel na preview)."""
+        if self._since is None:
+            return None
+        frac = (self._last_t - self._since) / max(self.hold_s, 1e-6)
+        return min(max(frac, 0.0), 1.0)
+
+    def update(self, lm: list[Point] | None, t: float,
+               second_hand: list[Point] | None = None) -> bool:
+        """True só no quadro em que alternou (abriu ou fechou)."""
+        self._last_t = t
+        if lm is None:
+            self._since = None  # sumiu: não alterna; latch persiste
+            return False
+        palm = lm[MIDDLE_MCP]
+        if is_fist(lm):
+            self._was_fist = True
+            self._since = None
+            self._latched = False   # fechar rearma p/ próximo episódio
+            self._blocked = False
+            return False
+        if not is_open_hand(lm):
+            self._since = None
+            return False
+        # Mão aberta a partir daqui.
+        if palm[1] >= self.rearm_min_y:
+            self._was_fist = False
+            self._blocked = False
+            self._latched = False   # baixou: rearma
+            self._since = None
+            return False
+        if self._was_fist:
+            # Punho->abrir (tiro/clique): episódio bloqueado p/ ajuda.
+            self._blocked = True
+            self._was_fist = False
+        other_far = (second_hand is None or _dist(
+            palm, second_hand[MIDDLE_MCP]) > self.other_min_dist)
+        if palm[1] > self.high_max_y or not other_far \
+                or self._blocked or self._latched:
+            self._since = None
+            return False
+        if self._since is None:
+            self._since = t
+            return False
+        if t - self._since >= self.hold_s:
+            self.visible = not self.visible
+            self._latched = True
+            self._since = None
+            return True
+        return False
+
+
+@dataclass
 class GestureConfig:
     pinch_on: float = 0.32       # pinça fecha abaixo disso (razão)
     pinch_off: float = 0.48      # e só rearma acima disso (histerese)
