@@ -12,7 +12,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="gesture-lightgun",
         description="Controle de gestos por câmera para jogos de tiro "
-                    "(Batocera/RetroBat): aponte a mão, pinçe para atirar.")
+                    "(Batocera/RetroBat): punho fechado mira, abriu a mão atira.")
     p.add_argument("--camera", type=int, help="índice da câmera (padrão 0)")
     p.add_argument("--width", type=int, help="largura da captura")
     p.add_argument("--height", type=int, help="altura da captura")
@@ -49,12 +49,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", help="caminho do hand_landmarker.task "
                                    "(MediaPipe Tasks)")
     p.add_argument("--config", help="arquivo de configuração JSON")
+    p.add_argument("--context", choices=["game", "menu"],
+                   help="game=punho mira/abriu atira (padrão), "
+                        "menu=mão aberta arma/fechar clica; tecla M alterna")
     p.add_argument("--fist-mode", choices=["menu", "all", "off"],
-                   help="punho: menu=clique de menu (pinça atira), "
-                        "all=punho pra tudo, off=sem punho")
-    p.add_argument("--shoot-mode", choices=["both", "recoil", "pinch"],
-                   help="tiro: both=recuo da mão-arma + pinça (padrão), "
-                        "recoil=só flick da mão-arma, pinch=só pinça")
+                   help="legado: off desliga clique/voltar de menu")
+    p.add_argument("--shoot-mode",
+                   choices=["open", "recoil", "pinch", "both"],
+                   help="tiro: open=abriu a mão (padrão), recoil=flick, "
+                        "pinch=pinça (opção), both=abrir+recuo")
     p.add_argument("--recoil-speed", type=float,
                    help="sensibilidade do recuo: velocidade mínima do "
                         "flick pra cima, em telas/s (padrão 1.1; menor "
@@ -84,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
         cfg.mirror = False
     if args.model:
         cfg.model_path = args.model
+    if args.context:
+        cfg.gestures.context = args.context
     if args.fist_mode:
         cfg.gestures.fist_mode = args.fist_mode
     if args.shoot_mode:

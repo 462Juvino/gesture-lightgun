@@ -46,9 +46,9 @@ class Calibration:
     """Mapeia ponto da câmera (0..1) para ponto de tela (0..1)."""
 
     def __init__(self, camera_corners: list[tuple[float, float]] | None = None,
-                 margin: float = 0.08) -> None:
-        # Sem calibração: caixa central com margem (ganho > 1 nas bordas,
-        # para alcançar os cantos sem a mão sair do quadro).
+                 margin: float = 0.0) -> None:
+        # Sem calibração: 1:1 proporcional — centro da câmera é o centro
+        # da tela, mão segue sem offset/ganho/ímã (padrão v0.5).
         self.camera_corners = camera_corners or [
             (margin, margin), (1 - margin, margin),
             (1 - margin, 1 - margin), (margin, 1 - margin),

@@ -1,13 +1,13 @@
 """Laço principal: câmera -> mão/objeto -> gestos/mira -> saída virtual.
 
-Dois modos de mira:
-- hand (padrão): ponta do indicador/palma via MediaPipe.
-- color: objeto colorido segurado na mão (ex.: controle da TV) —
-  maior bloco da cor em HSV vira a mira, flick pra cima atira.
-  A mão continua sendo lida para pinça/punho/voltar/start/coin.
+Padrão v0.5 (Pato na Mira): jogo = ✊ punho fechado mira pelo centro
+da palma 1:1, ✋ abriu atira; menu (tecla M) = mão aberta arma,
+fechar clica, punho alto volta; 🙏 mãos juntas no peito = pausa.
+- hand (padrão): centro da palma via MediaPipe.
+- color: objeto colorido opcional — flick dele pra cima atira.
 
 Janela de preview mostra a mira, o estado do gesto e o FPS.
-Teclas na janela: q sai, c recalibra (4 cantos), o calibra a cor do
+Teclas na janela: q sai, m alterna jogo/menu, c recalibra, o cor do
 objeto, 1 start, 5 coin (reserva pelo teclado), espaço captura o
 canto durante a calibração / amostra a cor no centro.
 """
@@ -33,7 +33,7 @@ def _load_calibration(cfg: Config) -> Calibration:
     if path.exists():
         print(f"Calibração carregada de {path}")
         return Calibration.load(path)
-    print("Sem calibração salva: usando caixa central padrão. "
+    print("Sem calibração salva: mira 1:1 proporcional (centro=centro). "
           "Aperte 'c' na janela (ou rode com --calibrate) para calibrar.")
     return Calibration()
 
@@ -65,13 +65,14 @@ def run(cfg: Config, calibrate_first: bool = False,
         aim_desc = (f"objeto {cfg.object_color}" if color_mode
                     else "mão")
         print(f"Saída: {out.name} | câmera {cfg.camera} | mira: "
-              f"{aim_desc} | q sai, c recalibra, o cor do objeto, "
+              f"{aim_desc} | {cfg.gestures.context} (m alterna) | q sai, c recalibra, o cor, "
               "1 start, 5 coin")
         if color_calibrating:
             print("Calibração da cor: segure o objeto no CENTRO da "
                   "câmera (dentro da caixa) e aperte ESPAÇO.")
         fps_ema, last_t, last_frame_t = 0.0, time.monotonic(), 0.0
-        last_shot_t = -1e9  # flash "TIRO!" na preview após o recuo
+        last_shot_t = -1e9
+        calib_was_fist = False
         try:
             while True:
                 frame, frame_t = cam.latest()
@@ -87,7 +88,9 @@ def run(cfg: Config, calibrate_first: bool = False,
 
                 if cfg.mirror:
                     frame = cv2.flip(frame, 1)
-                landmarks = tracker.process(frame)
+                hands = tracker.process_all(frame)
+                landmarks = hands[0] if hands else None
+                second = hands[1] if len(hands) > 1 else None
                 state = "sem mão"
                 aim_screen = None
                 aim_cam = None      # ponto de mira no quadro da câmera
@@ -111,20 +114,17 @@ def run(cfg: Config, calibrate_first: bool = False,
                 # --- Mão: mira (modo hand) + gestos sempre ---
                 hand_aim = None
                 if landmarks:
-                    # 👉 mão-arma mira sempre pela ponta do indicador.
-                    hand_aim = aim_point(
-                        landmarks,
-                        "index" if is_gun_hand(landmarks) else cfg.aim_point)
+                    # Centro da palma 1:1; indicador só se --aim index.
+                    hand_aim = aim_point(landmarks, cfg.aim_point)
                     if not color_mode:
                         aim_cam = hand_aim
-                    icon = {"gun": "ARMA (mira no indicador, "
-                                    "flick p/ cima = TIRO)",
-                            "open": "MAO ABERTA (mira)",
-                            "fist": "PUNHO (segure 1s = clique)",
+                    icon = {"gun": "ARMA",
+                            "open": "ABERTA (atira/arma menu)",
+                            "fist": "PUNHO (mirando)",
                             "other": "mao"}[hand_state(landmarks)]
-                    state = f"{icon} | pinca {pinch_ratio(landmarks):.2f}"
+                    state = f"[{gestures.context}] {icon}"
                     if not calibrating_active and not color_calibrating:
-                        for event in gestures.update(landmarks, now):
+                        for event in gestures.update(landmarks, now, second):
                             # Não duplicar tiro objeto+mão no mesmo flick.
                             if event is GestureEvent.SHOOT and \
                                     now - last_shot_t < \
@@ -142,9 +142,23 @@ def run(cfg: Config, calibrate_first: bool = False,
                     state = ("calibrando cor: objeto no CENTRO + ESPAÇO "
                              "(o cancela)")
                 elif calibrating_active:
-                    state = (f"calibrando: aponte p/ canto "
-                             f"{CORNER_NAMES[len(calibrating)]} e "
-                             "aperte ESPAÇO")
+                    state = (f"CALIBRA {len(calibrating)+1}/4: punho no canto "
+                             f"{CORNER_NAMES[len(calibrating)]}, ABRA a mão "
+                             "(ou ESPAÇO)")
+                    # Guiada: punho fechado no canto -> abrir captura.
+                    if landmarks and aim_cam is not None:
+                        from .gestures import is_fist, is_open_hand
+                        if is_fist(landmarks):
+                            calib_was_fist = True
+                        elif calib_was_fist and is_open_hand(landmarks):
+                            calib_was_fist = False
+                            calibrating.append(aim_cam)
+                            print(f"  canto {len(calibrating)}/4 capturado")
+                            if len(calibrating) == 4:
+                                calibration = Calibration(calibrating)
+                                calibration.save(cfg.calibration_file)
+                                calibrating_active = False
+                                print("Calibração salva! Mira pronta.")
                 elif aim_cam is not None:
                     mx, my = calibration.map(*aim_cam)
                     aim_screen = smoother.update(mx, my, now)
@@ -164,7 +178,8 @@ def run(cfg: Config, calibrate_first: bool = False,
                         state = (f"objeto {cfg.object_color} não visto: "
                                  "mostre o objeto colorido p/ câmera")
 
-                _draw_preview(cv2, frame, landmarks, aim_screen, state,
+                _draw_preview(cv2, frame, landmarks, aim_screen,
+                              f"{state} | atraso frame {(now-frame_t)*1000:.0f}ms",
                               fps_ema, gestures.hold_progress(),
                               shot_flash=now - last_shot_t < 0.25,
                               color_tracker=color_tracker if color_mode
@@ -173,6 +188,10 @@ def run(cfg: Config, calibrate_first: bool = False,
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord("q"):
                     break
+                elif key == ord("m"):
+                    gestures.set_context(
+                        "menu" if gestures.context == "game" else "game")
+                    print(f"Contexto: {gestures.context}")
                 elif key == ord("c"):
                     calibrating, calibrating_active = [], True
                     color_calibrating = False
@@ -223,7 +242,9 @@ def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
     elif event is GestureEvent.RELOAD:
         out.click("right")
     elif event is GestureEvent.CLICK:
-        out.click("left")   # confirmar em menu (tiro rápido é a pinça)
+        out.click("left")   # menu: aberta armou, fechar clicou
+    elif event is GestureEvent.PAUSE:
+        out.key(cfg.pause_key)
     elif event is GestureEvent.BACK:
         out.key(cfg.back_key)
     elif event is GestureEvent.START:
@@ -271,13 +292,13 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
         cv2.drawMarker(frame, (cx, cy), (0, 0, 255),
                        cv2.MARKER_CROSS, 24, 2)
     if progress and landmarks:
-        # Anel do punho: enche em 1s; abrir a mão cancela.
+        # Anel de gesto segurado (voltar/pausa).
         kind, frac = progress
         cx, cy = int(landmarks[9][0] * w), int(landmarks[9][1] * h)
         cv2.circle(frame, (cx, cy), 34, (120, 120, 120), 3)
         cv2.ellipse(frame, (cx, cy), (34, 34), -90, 0, int(360 * frac),
                     (0, 200, 255), 5)
-        label = "VOLTAR..." if kind is GestureEvent.BACK else "CLIQUE..."
+        label = {"back": "VOLTAR...", "pause": "PAUSA..."}.get(kind.value, "...")
         cv2.putText(frame, label, (cx - 40, cy - 46),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
     if shot_flash:

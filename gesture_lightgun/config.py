@@ -16,7 +16,7 @@ class Config:
     fps: int = 60
     mirror: bool = True            # espelhar = apontar natural (selfie)
     aim_mode: str = "hand"         # "hand" (mão) ou "color" (objeto colorido)
-    aim_point: str = "index"       # "index" (ponta do indicador) ou "palm"
+    aim_point: str = "palm"        # centro da palma 1:1 (padrão v0.5)
     # Mira por objeto colorido segurado na mão (aim_mode="color")
     object_color: str = "vermelho"  # preset: vermelho/laranja/amarelo/
                                     # verde/azul/rosa
@@ -34,10 +34,10 @@ class Config:
     start_key: str = "1"
     coin_key: str = "5"
     # Suavização da mira
-    min_cutoff: float = 1.2
-    beta: float = 0.03
-    deadzone: float = 0.0015
-    predict_ms: float = 0.0
+    min_cutoff: float = 2.5
+    beta: float = 0.10
+    deadzone: float = 0.0          # sem zona morta: cursor segue a mão
+    predict_ms: float = 16.0       # previsão curta ~1 frame
     gestures: GestureConfig = field(default_factory=GestureConfig)
 
     @classmethod

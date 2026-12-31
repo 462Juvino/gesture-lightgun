@@ -1,4 +1,4 @@
-# Gesture Lightgun no Batocera (Linux)
+# Mão na Mira (Gesture Lightgun) no Batocera (Linux)
 
 ## Como ele se conecta
 
@@ -35,20 +35,19 @@ O programa precisa escrever em `/dev/uinput`. Opções, da mais simples:
 
 | Gesto | O que faz |
 |---|---|
-| ✋ mão aberta apontando | mira/cursor — **nunca clica** por ficar parada |
-| ✊ mão fechada segurada **1 segundo** | **clique** (confirmar em menu), com anel na preview; abrir cancela |
-| ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
-| 👉 mão em sinal de arma pra frente | **mira** pela ponta do indicador |
-| 🔫 recuo: flick rápido da mão-arma pra cima | **atirar** imediato (clique esquerdo), rearma ao voltar à mira |
-| 🤏 pinça polegar+indicador | **atirar** rápido reserva (clique esquerdo) |
+| ✊ **punho fechado** | **mira** pelo centro da palma, proporcional 1:1 — centro da câmera = centro da tela, seguindo a mão sem offset/ímã |
+| ✋ **abriu a mão** | **atirar** (clique esquerdo), uma vez por abertura |
+| 🙏 duas mãos juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
+| 🎨 objeto colorido na mão (`--color ...`, opcional) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
 | ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
 | 👍 joinha segurado | Start (tecla 1) |
 | ✌ "V" segurado | Coin (tecla 5) |
 
-Punho de 1s é clique de menu; no jogo, atirar é o flick de recuo da
-mão-arma 👉🔫 (pinça de reserva). `--shoot-mode both|recoil|pinch`
-escolhe, `--recoil-speed` ajusta a sensibilidade do flick.
-`--fist-mode all` faz o punho ser tudo (sem pinça).
+**Menu (tecla M alterna jogo/menu):** mão aberta sobre o botão arma,
+fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
+✊⬆ punho alto segurado volta (Esc). Pinça e recuo só como opção
+(`--shoot-mode pinch|recoil|both`); padrão é `open`.
+
 
 ## Passo a passo sugerido
 

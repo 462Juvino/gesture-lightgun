@@ -33,7 +33,7 @@ class HandTracker:
         self._tasks = None
         if hasattr(mp, "solutions") and hasattr(mp.solutions, "hands"):
             self._solutions = mp.solutions.hands.Hands(
-                static_image_mode=False, max_num_hands=1,
+                static_image_mode=False, max_num_hands=2,
                 model_complexity=0, min_detection_confidence=0.5,
                 min_tracking_confidence=0.5)
         else:
@@ -48,27 +48,32 @@ class HandTracker:
                 base_options=mp_python.BaseOptions(
                     model_asset_path=model_path),
                 running_mode=vision.RunningMode.VIDEO,
-                num_hands=1)
+                num_hands=2)
             self._tasks = vision.HandLandmarker.create_from_options(options)
         self._t0 = time.monotonic()
 
     def process(self, frame_bgr) -> list[Point] | None:
+        hands = self.process_all(frame_bgr)
+        return hands[0] if hands else None
+
+    def process_all(self, frame_bgr) -> list[list[Point]]:
+        """Todas as mãos (até 2): a 2ª serve à pausa 🙏."""
         import cv2
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         if self._solutions is not None:
             result = self._solutions.process(rgb)
             if not result.multi_hand_landmarks:
-                return None
-            lm = result.multi_hand_landmarks[0].landmark
-            return [(p.x, p.y) for p in lm]
+                return []
+            return [[(p.x, p.y) for p in h.landmark]
+                    for h in result.multi_hand_landmarks]
         # Tasks (modo VIDEO exige timestamp crescente em ms)
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB,
                                data=rgb)
         ts_ms = int((time.monotonic() - self._t0) * 1000)
         result = self._tasks.detect_for_video(image, ts_ms)
         if not result.hand_landmarks:
-            return None
-        return [(p.x, p.y) for p in result.hand_landmarks[0]]
+            return []
+        return [[(p.x, p.y) for p in h] for h in result.hand_landmarks]
 
     def close(self) -> None:
         if self._solutions is not None:
@@ -77,7 +82,7 @@ class HandTracker:
             self._tasks.close()
 
 
-def aim_point(landmarks: list[Point], mode: str = "index") -> Point:
+def aim_point(landmarks: list[Point], mode: str = "palm") -> Point:
     """Ponto de mira: ponta do indicador ou centro da palma."""
     if mode == "palm":
         idx = (0, 5, 9, 13, 17)  # pulso + bases dos dedos

@@ -3,23 +3,21 @@
 Recebe os 21 landmarks da mão (formato MediaPipe, coordenadas 0..1 no
 quadro) e um timestamp, e emite eventos discretos:
 
-Padrão igual ao dos jogos de câmera do Rafael:
-- ✋ mão aberta apontando = mira/cursor, NUNCA clica por ficar parada
-- ✊ punho segurado 1s = CLICK (confirmar em menu), abrir cancela
-- ✊⬆ punho levantado pra cima segurado = BACK (Esc/voltar)
-- 👉 mão em sinal de arma pra frente (indicador estendido, polegar pra
-  cima tipo martelo, resto dobrado) = MIRA pela ponta do indicador
-- 🔫 RECUO: flick rápido da mão-arma pra cima (como o coice do tiro,
-  polegar abaixando) = SHOOT imediato, rearma ao voltar pra mira
-- SHOOT   pinça polegar+indicador — tiro RÁPIDO reserva, sem esperar 1s
-  (gestures.shoot_mode: "both" padrão | "recoil" só recuo | "pinch")
-- RELOAD  mão aberta descendo rápido (swipe para baixo)
-- START   "joinha" segurado · COIN sinal de "V" segurado
+Padrão novo dos jogos de câmera do Rafael (Pato na Mira, v0.5):
+- JOGO: ✊ punho fechado MIRA (centro da palma, proporcional:
+  centro da câmera = centro da tela); ✋ ABRIU a mão = SHOOT.
+  Mirar fechado parado/abaixado nunca atira; pinça fora do padrão.
+- MENU: ✋ mão aberta sobre o botão arma, ✊ fechar clica.
+  Chegar já de punho fechado não faz nada; coçar/mexer rápido desarma;
+  ✊⬆ punho alto segurado = BACK (Esc/voltar).
+- 🙏 duas mãos juntas no peito seguradas = PAUSE deliberada.
+  Mirar com uma mão nunca pausa.
+- Opções: shoot_mode "recoil" (flick mão-arma/objeto), "pinch"
+  (pinça, só se escolher) ou "both" (abrir + recuo).
+- RELOAD mão aberta descendo rápido · START joinha · COIN "V".
 
-Punho 1s é clique de menu/confirmação; dentro do jogo quem atira é o
-recuo da mão-arma (e/ou a pinça, conforme shoot_mode). Quem quiser
-punho pra tudo usa gestures.fist_mode="all" no config (a pinça desliga
-e o punho vira o único clique/tiro).
+Contexto menu/jogo é explícito (tecla M na preview / --context):
+o mesmo fechar/abrir não pode ser clique e tiro ao mesmo tempo.
 
 A mira (ponto contínuo) é calculada fora daqui; esta classe só decide os
 eventos. Teclas de reserva (1 = start, 5 = coin) ficam na janela de preview.
@@ -44,9 +42,9 @@ Point = tuple[float, float]
 class GestureEvent(Enum):
     SHOOT = "shoot"
     RELOAD = "reload"
-    CLICK = "click"      # ✊ punho segurado 1s (menu/confirmar)
+    CLICK = "click"      # menu: aberta armou, fechar clicou
     BACK = "back"        # ✊⬆ punho alto segurado (Esc)
-    PAUSE = "back"       # apelido antigo de BACK
+    PAUSE = "pause"      # 🙏 mãos juntas no peito seguradas
     START = "start"
     COIN = "coin"
 
@@ -142,10 +140,17 @@ class GestureConfig:
     swipe_cooldown_s: float = 0.6
     hold_s: float = 0.7          # tempo segurando joinha/V
     hold_cooldown_s: float = 1.2
-    fist_click_s: float = 1.0    # ✊ punho segurado = clique (padrão jogos)
-    fist_mode: str = "menu"      # menu | all (punho=tudo, sem pinça) | off
+    fist_click_s: float = 0.3    # menu: fechar segurado isso = clique
+    menu_arm_s: float = 0.22     # menu: mão aberta parada arma o clique
+    menu_arm_max_speed: float = 0.8  # telas/s; coçar/mexer rápido desarma
+    fist_mode: str = "menu"      # legado: menu|all|off (off sem clique/back)
     fist_back_max_y: float = 0.32  # punho acima disso (y menor) = voltar
-    shoot_mode: str = "both"     # both | recoil (só mão-arma) | pinch
+    fist_back_s: float = 1.0     # punho alto segurado = voltar
+    shoot_mode: str = "open"     # open | recoil | pinch | both(open+recoil)
+    context: str = "game"        # game | menu (tecla M alterna)
+    pause_hold_s: float = 2.5    # 🙏 mãos juntas no peito = pausa
+    pause_max_dist: float = 0.18 # distância máx. entre palmas (quadro)
+    pause_min_y: float = 0.35    # peito: abaixo do rosto (y maior)
     recoil_speed: float = 1.1    # telas/segundo p/ cima = flick do recuo
     recoil_rearm_speed: float = 0.35  # abaixo disso a mão "voltou à mira"
 
@@ -166,9 +171,31 @@ class GestureMachine:
     _hold_since: float | None = None
     _hold_fired: bool = False
     _last_t: float = 0.0
+    _was_fist: bool = False
+    _open_since: float | None = None
+    _menu_armed: bool = False
+    _menu_close_since: float | None = None
+    _menu_click_fired: bool = False
+    _pause_since: float | None = None
+    _pause_fired: bool = False
+
+    @property
+    def context(self) -> str:
+        return self.cfg.context
+
+    def set_context(self, context: str) -> None:
+        if context not in ("game", "menu"):
+            raise ValueError("contexto deve ser 'game' ou 'menu'")
+        self.cfg.context = context
+        self._menu_armed = False
+        self._menu_close_since = None
+        self._open_since = None
+        self._was_fist = False
 
     def hold_progress(self) -> tuple[GestureEvent, float] | None:
-        """(evento, 0..1) do gesto segurado em andamento, p/ anel."""
+        if self._pause_since is not None and not self._pause_fired:
+            frac = (self._last_t - self._pause_since) / self.cfg.pause_hold_s
+            return GestureEvent.PAUSE, min(max(frac, 0.0), 1.0)
         if self._hold_kind is None or self._hold_since is None \
                 or self._hold_fired:
             return None
@@ -177,87 +204,142 @@ class GestureMachine:
         return self._hold_kind, min(max(frac, 0.0), 1.0)
 
     def _hold_duration(self, kind: GestureEvent) -> float:
-        if kind in (GestureEvent.CLICK, GestureEvent.BACK):
-            return self.cfg.fist_click_s
+        if kind is GestureEvent.BACK:
+            return self.cfg.fist_back_s
         return self.cfg.hold_s
 
     def reset(self) -> None:
-        self.__init__(self.cfg)
+        cfg = self.cfg
+        self.__init__(cfg)
 
-    def update(self, lm: list[Point] | None, t: float) -> list[GestureEvent]:
-        """Um passo da máquina. lm=None significa mão não detectada."""
+    def update(self, lm: list[Point] | None, t: float,
+               second_hand: list[Point] | None = None) -> list[GestureEvent]:
+        """Um passo. lm=None sem mão; second_hand p/ pausa 🙏."""
         events: list[GestureEvent] = []
         self._last_t = t
+        # --- Pausa deliberada: duas mãos juntas no peito, segurada ---
+        if lm is not None and second_hand is not None:
+            p1, p2 = lm[MIDDLE_MCP], second_hand[MIDDLE_MCP]
+            together = (_dist(p1, p2) <= self.cfg.pause_max_dist
+                        and p1[1] >= self.cfg.pause_min_y
+                        and p2[1] >= self.cfg.pause_min_y)
+            if together:
+                if self._pause_since is None:
+                    self._pause_since, self._pause_fired = t, False
+                elif (not self._pause_fired
+                      and t - self._pause_since >= self.cfg.pause_hold_s):
+                    events.append(GestureEvent.PAUSE)
+                    self._pause_fired = True
+                return events  # mãos juntas não miram/atiram/clicam
+            self._pause_since = None
+        else:
+            self._pause_since = None
+
         if lm is None:
-            self._prev_palm = None
-            self._prev_t = None
-            self._prev_index = None
+            self._prev_palm = self._prev_t = self._prev_index = None
             self._prev_gun = False
             self._recoil_armed = True
-            self._hold_kind = None
-            self._hold_since = None
+            self._hold_kind = self._hold_since = None
+            self._was_fist = False
+            self._open_since = None
+            self._menu_armed = False
+            self._menu_close_since = None
             return events
 
         gun = is_gun_hand(lm)
-        # Velocidade vertical da ponta do indicador (y menor = subindo).
-        index_vy = None
-        if self._prev_index is not None and self._prev_t is not None:
-            dt = t - self._prev_t
-            if dt > 0:
-                index_vy = (lm[INDEX_TIP][1] - self._prev_index[1]) / dt
-
-        # --- Tiro 1: 🔫 recuo da mão-arma (flick rápido pra cima) ---
-        # Vale a forma de arma neste quadro OU no anterior: no flick o
-        # polegar abaixa (martelo) e a forma pode "quebrar" no meio.
-        if self.cfg.shoot_mode in ("both", "recoil"):
-            if index_vy is not None and index_vy > -self.cfg.recoil_rearm_speed:
-                self._recoil_armed = True  # mão voltou à posição de mira
-            if (index_vy is not None and (gun or self._prev_gun)
-                    and index_vy < -self.cfg.recoil_speed
-                    and self._recoil_armed
-                    and t - self._last_shoot >= self.cfg.shoot_cooldown_s):
-                events.append(GestureEvent.SHOOT)
-                self._recoil_armed = False
-                self._last_shoot = t
-
-        # --- Tiro 2: pinça com histerese + trava anti-repetição ---
-        ratio = pinch_ratio(lm)
-        if (is_fist(lm) or gun or self.cfg.fist_mode == "all"
-                or self.cfg.shoot_mode == "recoil"):
-            pass  # punho/mão-arma não atiram por pinça
-        elif ratio > self.cfg.pinch_off:
-            self._pinch_armed = True
-        elif (ratio < self.cfg.pinch_on and self._pinch_armed
-              and t - self._last_shoot >= self.cfg.shoot_cooldown_s):
-            events.append(GestureEvent.SHOOT)
-            self._pinch_armed = False
-            self._last_shoot = t
-
-        # --- Recarregar: mão aberta descendo rápido ---
+        fist = is_fist(lm)
+        open_hand = is_open_hand(lm)
         palm = lm[MIDDLE_MCP]
+        speed = None
+        index_vy = None
         if self._prev_palm is not None and self._prev_t is not None:
             dt = t - self._prev_t
             if dt > 0:
-                vy = (palm[1] - self._prev_palm[1]) / dt
-                if (vy > self.cfg.swipe_speed and is_open_hand(lm)
+                speed = _dist(palm, self._prev_palm) / dt
+                index_vy = (lm[INDEX_TIP][1] - self._prev_index[1]) / dt
+
+        if self.cfg.context == "game":
+            # ✊ mira -> ✋ abriu atira (transição, uma vez por abertura)
+            if (self.cfg.shoot_mode in ("open", "both") and self._was_fist
+                    and open_hand
+                    and t - self._last_shoot >= self.cfg.shoot_cooldown_s):
+                events.append(GestureEvent.SHOOT)
+                self._last_shoot = t
+            # 🔫 recuo: só opção explícita
+            if self.cfg.shoot_mode in ("recoil", "both"):
+                if index_vy is not None and index_vy > -self.cfg.recoil_rearm_speed:
+                    self._recoil_armed = True
+                if (index_vy is not None and (gun or self._prev_gun)
+                        and index_vy < -self.cfg.recoil_speed
+                        and self._recoil_armed
+                        and t - self._last_shoot >= self.cfg.shoot_cooldown_s):
+                    events.append(GestureEvent.SHOOT)
+                    self._recoil_armed = False
+                    self._last_shoot = t
+            # 🤏 pinça: só opção explícita, nunca padrão
+            if self.cfg.shoot_mode == "pinch" and not fist and not gun:
+                ratio = pinch_ratio(lm)
+                if ratio > self.cfg.pinch_off:
+                    self._pinch_armed = True
+                elif (ratio < self.cfg.pinch_on and self._pinch_armed
+                      and t - self._last_shoot >= self.cfg.shoot_cooldown_s):
+                    events.append(GestureEvent.SHOOT)
+                    self._pinch_armed = False
+                    self._last_shoot = t
+            # Reload: mão aberta JÁ aberta descendo rápido (abrir p/ atirar
+            # não recarrega junto)
+            if (open_hand and self._open_since is not None
+                    and t - self._open_since > 0.3 and index_vy is not None
+                    and speed is not None):
+                vy = (palm[1] - self._prev_palm[1]) / max(t - self._prev_t, 1e-6)
+                if (vy > self.cfg.swipe_speed
                         and t - self._last_reload >= self.cfg.swipe_cooldown_s):
                     events.append(GestureEvent.RELOAD)
                     self._last_reload = t
+        else:  # menu
+            if open_hand:
+                self._menu_close_since = None
+                self._menu_click_fired = False
+                if speed is not None and speed > self.cfg.menu_arm_max_speed:
+                    self._menu_armed = False  # coçar/mexer rápido desarma
+                    self._open_since = t
+                elif (self._open_since is not None
+                      and t - self._open_since >= self.cfg.menu_arm_s):
+                    self._menu_armed = True
+            elif fist:
+                # Chegar já fechado: _menu_armed False -> nada acontece.
+                if self._menu_armed and self.cfg.fist_mode != "off":
+                    if self._menu_close_since is None:
+                        self._menu_close_since = t
+                    elif (not self._menu_click_fired
+                          and t - self._menu_close_since >= self.cfg.fist_click_s):
+                        events.append(GestureEvent.CLICK)
+                        self._menu_click_fired = True
+                        self._menu_armed = False
+            else:
+                self._menu_armed = False
+                self._menu_close_since = None
+
+        if open_hand:
+            if self._open_since is None:
+                self._open_since = t
+        else:
+            self._open_since = None
+        self._was_fist = fist
         self._prev_palm, self._prev_t = palm, t
         self._prev_index, self._prev_gun = lm[INDEX_TIP], gun
 
-        # --- Gestos segurados: ✊ clique, ✊⬆ voltar, joinha, V ---
+        # --- Segurados: ✊⬆ voltar (menu), joinha Start, V Coin ---
         kind = None
         if is_thumbs_up(lm):
             kind = GestureEvent.START
         elif is_v_sign(lm):
             kind = GestureEvent.COIN
-        elif is_fist(lm) and self.cfg.fist_mode != "off":
-            # Punho alto (levantado pra cima) volta; punho normal clica.
-            kind = (GestureEvent.BACK
-                    if lm[MIDDLE_MCP][1] < self.cfg.fist_back_max_y
-                    else GestureEvent.CLICK)
-
+        elif (fist and self.cfg.context == "menu"
+              and self.cfg.fist_mode != "off"
+              and not self._menu_armed
+              and palm[1] < self.cfg.fist_back_max_y):
+            kind = GestureEvent.BACK
         if kind is None or kind != self._hold_kind:
             self._hold_kind = kind
             self._hold_since = t if kind else None
@@ -268,5 +350,4 @@ class GestureMachine:
             events.append(kind)
             self._hold_fired = True
             self._last_hold_event = t
-
         return events

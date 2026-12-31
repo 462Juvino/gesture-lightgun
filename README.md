@@ -1,4 +1,4 @@
-# Gesture Lightgun 🎯📷
+# Mão na Mira 🎯📷 — Gesture Lightgun
 
 > **EN summary:** A camera-based gesture controller for lightgun games on
 > Batocera (Linux) and RetroBat (Windows) — from NES Zapper and SNES Super
@@ -11,7 +11,8 @@
 > This is a v0.1 prototype: fun and accessible, not arcade-perfect
 > (expect roughly 60–120 ms of latency with a common webcam).
 
-Controle de gestos por câmera para jogos de tiro no **Batocera** e no
+**Mão na Mira**: controle de gestos por câmera, quase em tempo real,
+para jogos de tiro no **Batocera** e no
 **RetroBat**: a câmera mapeia a sua mão, e o programa se apresenta para o
 sistema como um **mouse absoluto + botões + teclado companheiro** — o mesmo
 formato das lightguns dedicadas. É por isso que ele conversa com tantos
@@ -26,37 +27,33 @@ câmera → MediaPipe (mão) → mira + gestos → mouse absoluto virtual
 ```
 
 Mesmo padrão de gestos dos jogos de câmera do Rafael — aprendeu em um,
-já sabe no outro. A mira é a ponta do indicador (ou centro da palma),
-mapeada por calibração de 4 cantos e suavizada com filtro One Euro.
+já sabe no outro. A mira é o centro da palma, proporcional 1:1 (centro da câmera =
+centro da tela, sem offset/ganho/ímã), suavizada leve com One Euro.
+Calibração de 4 cantos (`--calibrate`) é opcional.
 
 | Gesto | O que faz |
 |---|---|
-| ✋ mão aberta apontando | mira/cursor — **nunca clica** por ficar parada |
-| ✊ mão fechada segurada **1 segundo** | **clique** (confirmar em menu), com anel na preview; abrir cancela |
-| ✊⬆ mão fechada levantada pra cima, segurada | **voltar** (Esc) |
-| 👉 mão em sinal de arma pra frente | **mira** pela ponta do indicador |
-| 🔫 recuo: flick rápido da mão-arma pra cima | **atirar** imediato (clique esquerdo), rearma ao voltar à mira |
-| 🎨 objeto colorido na mão (`--color ...`) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
-| 🤏 pinça polegar+indicador | **atirar** rápido reserva (clique esquerdo) |
+| ✊ **punho fechado** | **mira** pelo centro da palma, proporcional 1:1 — centro da câmera = centro da tela, seguindo a mão sem offset/ímã |
+| ✋ **abriu a mão** | **atirar** (clique esquerdo), uma vez por abertura |
+| 🙏 duas mãos juntas no peito, seguradas 2,5s | **pausa** deliberada (mirar nunca pausa) |
+| 🎨 objeto colorido na mão (`--color ...`, opcional) | **mira** pelo centro do objeto; flick dele pra cima **atira** |
 | ✋⬇ mão aberta descendo rápido | recarregar (clique direito) |
 | 👍 joinha segurado | Start (tecla 1) |
 | ✌ "V" segurado | Coin (tecla 5) |
 
-> **Tiro:** faça a **mão-arma** 👉 (indicador apontando, polegar pra
-> cima tipo martelo) pra mirar e dê o **flick pra cima** 🔫, como o
-> recuo do tiro — atira na hora e rearma quando a mão volta à mira.
-> A **pinça** 🤏 continua como tiro reserva. Escolha em
-> `--shoot-mode both|recoil|pinch` (padrão `both`) e ajuste a
-> sensibilidade do flick com `--recoil-speed` (padrão 1.1 telas/s;
-> menor = mais sensível).
+**Menu (tecla M alterna jogo/menu):** mão aberta sobre o botão arma,
+fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
+✊⬆ punho alto segurado volta (Esc). Pinça e recuo só como opção
+(`--shoot-mode pinch|recoil|both`); padrão é `open`.
+
+> **Tiro (v0.5, padrão do Pato na Mira):** ✊ punho fechado mira,
+> ✋ abriu atira. Pinça fora do padrão (mão abaixada parecia pinça e
+> atirava sozinha); recuo/pinça só com `--shoot-mode recoil|pinch|both`.
 >
-> **Punho x tiro:** o punho de 1 segundo é clique de **menu/confirmar**
-> (igual aos jogos: mão aberta só aponta, fechar e segurar clica).
-> Dentro do jogo quem atira é o **recuo/pinça**, rápido, sem esperar 1s.
-> Quem quiser punho pra tudo: `--fist-mode all` (ou
-> `"gestures": {"fist_mode": "all"}` no config) desliga a pinça e o
-> punho vira o único clique/tiro. `--fist-mode off` desliga o punho.
-> Teclas 1/5 na janela de preview também funcionam.
+> **Menu x jogo:** tecla **M** alterna. No menu, mão aberta sobre o
+> botão arma e fechar clica (chegar fechado não faz nada, coçar
+> desarma, punho alto volta). No jogo, fechar é mirar e abrir é atirar.
+> 🙏 mãos juntas no peito seguradas pausam; mirar nunca pausa.
 
 ### 🎨 Mira por objeto colorido (v0.4)
 
@@ -134,13 +131,13 @@ python -m gesture_lightgun --calibrate
 python -m gesture_lightgun
 
 # Opções úteis
-python -m gesture_lightgun --camera 1 --fps 60 --aim palm
+python -m gesture_lightgun --camera 1 --fps 60 --context menu
 python -m gesture_lightgun --config config.json
 python -m gesture_lightgun --color verde        # mira pelo objeto
 python -m gesture_lightgun --calibrate-color    # amostrar a cor real
 ```
 
-Na janela de preview: **q** sai, **c** recalibra os cantos, **o**
+Na janela de preview: **q** sai, **m** jogo/menu, **c** recalibra, **o**
 calibra a cor do objeto, **1** start, **5** coin.
 A calibração fica salva em `calibration.json`.
 
@@ -201,7 +198,8 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
 1. **v0.1:** 1 jogador, pinça/swipe, uinput + SendInput.
    **v0.2:** padrão dos jogos de câmera — ✋ mira, ✊ 1s clique, ✊⬆ voltar.
    **v0.3:** 👉 mão-arma mira, 🔫 recuo atira.
-   **v0.4 (esta):** 🎨 mira por objeto colorido na mão + calibração de cor.
+   **v0.4:** 🎨 mira por objeto colorido + calibração de cor.
+   **v0.5 (esta):** ✊ punho mira 1:1, ✋ abriu atira, menu armar-e-fechar, 🙏 pausa.
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.
@@ -212,3 +210,20 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
 ## Licença
 
 MIT — veja [LICENSE](LICENSE).
+
+## Instalação fácil (leigo)
+
+- **Windows:** baixe `MaoNaMira.exe` (Actions → Build MaoNaMira.exe →
+  artefato) e dê dois cliques — sem CMD, sem instalar Python. Para gerar
+  você mesmo: dois cliques em `installer/build-windows.bat`.
+- **Linux:** `./installer/instalar-linux.sh` cria venv + atalho
+  "Mão na Mira". **Batocera:** mesmo script num venv em `/userdata`
+  (backup antes se o disco estiver ruim — ver docs/batocera.md).
+- **Calibração guiada:** `--calibrate` mostra "CALIBRA 1/4": punho
+  fechado no canto indicado, **abra a mão** e ele captura sozinho.
+  Sem calibrar, a mira já é 1:1 proporcional.
+
+Latência: fila de 1 frame, modelo leve, One Euro adaptativo com
+previsão de ~1 frame. Simulação do filtro: 90% de um degrau em ~83 ms
+(v0.4: ~300 ms) — sem câmera/modelo; no hardware real, some o tempo
+da webcam + MediaPipe (tipicamente 60–120 ms no total).
