@@ -33,6 +33,7 @@ from .calibration import CORNER_NAMES, Calibration
 from .camera import Camera
 from .color_tracking import (ColorAimTracker, ObjectRecoil,
                              sample_center_color)
+from . import __version__
 from .config import Config
 from .focus import PREVIEW_TITLE, classify_focus, focus_hint, foreground_title
 from .gestures import (GestureEvent, GestureMachine, HelpMenuToggle,
@@ -81,7 +82,7 @@ def run(cfg: Config, calibrate_first: bool = False,
         tracker = HandTracker(cfg.model_path)
         aim_desc = (f"objeto {cfg.object_color}" if color_mode
                     else "mão")
-        print(f"Saída: {out.name} | câmera {cfg.camera} | mira: "
+        print(f"Mão na Mira v{__version__} | Saída: {out.name} | câmera {cfg.camera} | mira: "
               f"{aim_desc} | {cfg.gestures.context} (m alterna) | q sai, "
               "h troca a mão da mira, c recalibra cantos, o cor, "
               "1 start, 5 coin")
@@ -495,7 +496,7 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                       (0, 0, 0), -1)
         cv2.putText(frame, big_state, (x0, 80),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 0), 3)
-    cv2.putText(frame, f"{state} | {fps:.0f} fps", (10, 24),
+    cv2.putText(frame, f"v{__version__} | {state} | {fps:.0f} fps", (10, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     if not getattr(_draw_preview, "_placed", False):
         # Preview pequena no canto: nao cobre o centro do jogo nem

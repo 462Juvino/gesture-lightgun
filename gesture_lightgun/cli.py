@@ -5,6 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import __version__
 from .config import Config
 
 
@@ -69,6 +70,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reload-mode", choices=["hands", "down", "off"],
                    help="recarga: hands=outra mão encosta no punho "
                         "(padrão), down=mão aberta descendo, off=desliga")
+    p.add_argument("--version", action="version",
+                   version=f"Mão na Mira v{__version__}")
+    p.add_argument("--no-update-check", action="store_true",
+                   help="não checar atualização no GitHub ao abrir")
     p.add_argument("--recoil-speed", type=float,
                    help="sensibilidade do recuo: velocidade mínima do "
                         "flick pra cima, em telas/s (padrão 1.1; menor "
@@ -78,6 +83,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    print(f"Mão na Mira v{__version__}")
+    if not args.no_update_check:
+        from .updater import maybe_update
+        maybe_update(argv if argv is not None else None)
     try:
         cfg = Config.load(args.config) if args.config else Config()
     except (ValueError, OSError) as exc:

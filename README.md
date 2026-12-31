@@ -267,9 +267,17 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    baixo, anel grande, dica no rodapé, aberta subindo conta),
    👍 joinha 0,5s = Start e 👎 polegar pra baixo 0,5s = Coin,
    preview grande PUNHO = MIRA / ABRIU = TIRO.
-   **v0.11 (esta):** primeira abertura cria o atalho "Mão na Mira"
+   **v0.11:** primeira abertura cria o atalho "Mão na Mira"
    (ícone próprio) na área de trabalho — depois é só dois cliques
    nele, sem PowerShell/terminal (Windows e Linux).
+   **v0.12:** Duck Hunt/RetroBat — clique segura 80ms, preview
+   pequena no canto com `FOCO:`, guia `dinput` + Zapper porta 2.
+   **v0.13 (esta):** atualização automática — ao abrir checa o
+   GitHub e, se houver versão nova, mostra janela simples
+   **"Atualizar agora / Depois"**; atualizar baixa, instala e
+   reinicia sozinho, sem PowerShell. Versão visível no console e
+   na preview. Sem internet abre normal. `--no-update-check`
+   desliga a checagem, `--version` mostra a versão.
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.
@@ -292,7 +300,9 @@ MIT — veja [LICENSE](LICENSE).
    não é obrigatório.) **Linux:** `./installer/instalar-linux.sh`.
 3. Levante a mão da mira e segure — o modelo baixa sozinho na
    primeira vez. Pronto. **Das próximas vezes, é só dois cliques no
-   atalho "Mão na Mira" da área de trabalho.**
+   atalho "Mão na Mira" da área de trabalho.** Se sair versão nova,
+   ao abrir aparece **"Atualização disponível — Atualizar agora /
+   Depois"**: um clique e ele atualiza e reinicia sozinho.
 - **Linux:** `./installer/instalar-linux.sh` cria venv + atalho
   "Mão na Mira" na área de trabalho e no menu de aplicativos.
   **Batocera:** mesmo script num venv em `/userdata`
