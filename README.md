@@ -138,6 +138,15 @@ Dicas pra funcionar bem:
 - A calibração dos 4 cantos (`c` / `--calibrate`) funciona igual,
   apontando com o objeto.
 
+> **Duck Hunt no RetroBat não atira / sem mira? (v0.12)** O Mão na
+> Mira é mouse do sistema (SendInput): no RetroArch use **Settings →
+> Drivers → Input = `dinput`** (o `raw` ignora mouse injetado),
+> **Enable Gun + Crosshair ON** nas opções do jogo, core **FCEUmm**
+> com **Zapper na porta 2** e `Show Crosshair` ligado. Clique segura
+> 80ms, preview abre pequena no canto mostrando `FOCO:` — clique na
+> janela do jogo antes de atirar. Passo exato em
+> [docs/retrobat.md](docs/retrobat.md).
+
 ## Instalação
 
 Requer Python 3.10+.

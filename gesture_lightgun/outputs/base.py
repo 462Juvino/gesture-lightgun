@@ -8,6 +8,7 @@ Convenções (o denominador comum das lightguns, ver README):
 """
 from __future__ import annotations
 
+import time
 from abc import ABC, abstractmethod
 
 BUTTONS = ("left", "right", "middle")
@@ -28,8 +29,16 @@ class Output(ABC):
     def key(self, key: str) -> None:
         """Pulso de tecla (aperta e solta): '1', '5', 'esc', ..."""
 
-    def click(self, button: str = "left") -> None:
+    # Segurar o clique ~80ms: emulador lê o gatilho 1x por frame
+    # (60fps = 16ms); down+up no mesmo milissegundo some entre frames
+    # e o jogo "não atira" (Duck Hunt/RetroArch, teste real v0.11).
+    CLICK_HOLD_S = 0.08
+    KEY_HOLD_S = 0.05
+
+    def click(self, button: str = "left",
+              hold_s: float | None = None) -> None:
         self.button(button, True)
+        time.sleep(self.CLICK_HOLD_S if hold_s is None else hold_s)
         self.button(button, False)
 
     def close(self) -> None:  # noqa: B027 - opcional para as subclasses

@@ -9,6 +9,7 @@ mas TeknoParrot/DemulShooter multi-jogador não enxergam um "dispositivo"
 from __future__ import annotations
 
 import ctypes
+import time
 from ctypes import wintypes
 
 from .base import Output
@@ -48,6 +49,19 @@ class _Input(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("union", _InputUnion)]
 
 
+def absolute_coords(x: float, y: float) -> tuple[int, int]:
+    """0..1 -> 0..65535 (área de trabalho virtual do Windows)."""
+    return (int(min(max(x, 0.0), 1.0) * 65535),
+            int(min(max(y, 0.0), 1.0) * 65535))
+
+
+def button_flags(button: str, pressed: bool) -> int:
+    """Botão + posição absoluta juntos: o clique cai onde a mira está,
+    no mesmo evento (sem depender de um move anterior ter chegado)."""
+    return (_BUTTON_FLAGS[(button, pressed)] | MOUSEEVENTF_MOVE
+            | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
+
+
 class WindowsSendInputOutput(Output):
     name = "windows-sendinput"
 
@@ -55,14 +69,19 @@ class WindowsSendInputOutput(Output):
         if not hasattr(ctypes, "windll"):
             raise RuntimeError("SendInput só existe no Windows")
         self._send = ctypes.windll.user32.SendInput
+        self._last = (0.5, 0.5)   # última mira conhecida (p/ o clique)
+        self.last_error = None    # diagnóstico: SendInput recusou?
 
     def _emit(self, inp: _Input) -> None:
-        self._send(1, ctypes.byref(inp), ctypes.sizeof(_Input))
+        sent = self._send(1, ctypes.byref(inp), ctypes.sizeof(_Input))
+        if sent != 1:
+            # UIPI: jogo como administrador bloqueia injeção de programa
+            # comum. Guarda p/ o diagnóstico mostrar na preview.
+            self.last_error = ctypes.get_last_error()
 
     def move(self, x: float, y: float) -> None:
-        # Coordenada absoluta do Windows: 0..65535 sobre a área de trabalho.
-        dx = int(min(max(x, 0.0), 1.0) * 65535)
-        dy = int(min(max(y, 0.0), 1.0) * 65535)
+        self._last = (x, y)
+        dx, dy = absolute_coords(x, y)
         inp = _Input(INPUT_MOUSE, _InputUnion(mi=_MouseInput(
             dx, dy, 0,
             MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
@@ -70,8 +89,11 @@ class WindowsSendInputOutput(Output):
         self._emit(inp)
 
     def button(self, button: str, pressed: bool) -> None:
+        # Posição absoluta junto do botão: clique atômico onde a mira
+        # está, na janela que estiver embaixo do cursor (o jogo).
+        dx, dy = absolute_coords(*self._last)
         inp = _Input(INPUT_MOUSE, _InputUnion(mi=_MouseInput(
-            0, 0, 0, _BUTTON_FLAGS[(button, pressed)], 0, None)))
+            dx, dy, 0, button_flags(button, pressed), 0, None)))
         self._emit(inp)
 
     def key(self, key: str) -> None:
@@ -80,3 +102,5 @@ class WindowsSendInputOutput(Output):
             inp = _Input(INPUT_KEYBOARD, _InputUnion(ki=_KeyboardInput(
                 vk, 0, flags, 0, None)))
             self._emit(inp)
+            if not flags:
+                time.sleep(self.KEY_HOLD_S)  # frame do emulador lê

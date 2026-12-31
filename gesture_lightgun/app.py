@@ -34,6 +34,7 @@ from .camera import Camera
 from .color_tracking import (ColorAimTracker, ObjectRecoil,
                              sample_center_color)
 from .config import Config
+from .focus import PREVIEW_TITLE, classify_focus, focus_hint, foreground_title
 from .gestures import (GestureEvent, GestureMachine, HelpMenuToggle,
                        hand_state, is_gun_hand, pinch_ratio)
 from .hand_lock import HandObservation, MainHandLock, anatomical_side
@@ -94,6 +95,7 @@ def run(cfg: Config, calibrate_first: bool = False,
             print("Calibração da cor: segure o objeto no CENTRO da "
                   "câmera (dentro da caixa) e aperte ESPAÇO.")
         fps_ema, last_t, last_frame_t = 0.0, time.monotonic(), 0.0
+        last_focus_t, focus_line = 0.0, focus_hint(None)
         last_shot_t = -1e9
         calib_was_fist = False
         try:
@@ -244,8 +246,11 @@ def run(cfg: Config, calibrate_first: bool = False,
                     if not color_mode:
                         state = ("mão da mira sumiu: mira parada, "
                                  "esperando a mesma mão")
+                if now - last_focus_t > 0.5:
+                    last_focus_t = now
+                    focus_line = focus_hint(foreground_title())
                 _draw_preview(cv2, frame, landmarks, aim_screen,
-                              f"{state} | atraso frame {(now-frame_t)*1000:.0f}ms",
+                              f"{state} | {focus_line}",
                               fps_ema, gestures.hold_progress(),
                               shot_flash=now - last_shot_t < 0.25,
                               color_tracker=color_tracker if color_mode
@@ -320,6 +325,15 @@ def run(cfg: Config, calibrate_first: bool = False,
 
 def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
     if event is GestureEvent.SHOOT:
+        title = foreground_title()
+        if classify_focus(title) == "preview":
+            print("TIRO foi p/ preview/console em foco "
+                  f"({title!r}): clique na janela do JOGO e atire "
+                  "de novo. Preview pequena no canto nao rouba mais.")
+        elif getattr(out, "last_error", None):
+            print(f"SendInput recusado (erro {out.last_error}): se o "
+                  "jogo roda como administrador, abra o Mao na Mira "
+                  "como administrador tambem.")
         out.click("left")
     elif event is GestureEvent.RELOAD:
         out.click("right")
@@ -483,4 +497,11 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                     cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 255, 0), 3)
     cv2.putText(frame, f"{state} | {fps:.0f} fps", (10, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-    cv2.imshow("Gesture Lightgun - preview (q sai)", frame)
+    if not getattr(_draw_preview, "_placed", False):
+        # Preview pequena no canto: nao cobre o centro do jogo nem
+        # recebe o clique da mira (antes abria grande no meio).
+        cv2.namedWindow(PREVIEW_TITLE, cv2.WINDOW_NORMAL)
+        cv2.resizeWindow(PREVIEW_TITLE, 480, 360)
+        cv2.moveWindow(PREVIEW_TITLE, 0, 0)
+        _draw_preview._placed = True
+    cv2.imshow(PREVIEW_TITLE, frame)
