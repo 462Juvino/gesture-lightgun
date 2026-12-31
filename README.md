@@ -43,6 +43,15 @@ Calibração de 4 cantos (`--calibrate`) é opcional.
 | 👎 polegar pra baixo segurado 0,5s | **Coin** (tecla 5), uma vez |
 
 
+### 🎯 Tela inicial gamer (v0.15) — quem atira?
+
+Ao abrir (atalho na área de trabalho, **sem janela preta de
+console**), aparece a tela inicial escura com a mira: **1** escolha
+quem atira, **2** clique **▶ JOGAR** (abre a câmera), **3** levante
+a mão da mira pra travar e abra o **RetroBat/Batocera**. A janela de
+atualização segue o mesmo visual. Diagnóstico com console:
+`MaoNaMira.bat --console`.
+
 ### 🖱🎮 Quem atira? Gesto, mouse ou joystick (v0.14)
 
 A **mira é sempre a mão** na câmera — mas atirar/recarregar/start/coin
@@ -294,12 +303,16 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    nele, sem PowerShell/terminal (Windows e Linux).
    **v0.12:** Duck Hunt/RetroBat — clique segura 80ms, preview
    pequena no canto com `FOCO:`, guia `dinput` + Zapper porta 2.
-   **v0.13 (esta):** atualização automática — ao abrir checa o
+   **v0.13:** atualização automática — ao abrir checa o
    GitHub e, se houver versão nova, mostra janela simples
    **"Atualizar agora / Depois"**; atualizar baixa, instala e
    reinicia sozinho, sem PowerShell. Versão visível no console e
    na preview. Sem internet abre normal. `--no-update-check`
    desliga a checagem, `--version` mostra a versão.
+   **v0.14:** tela inicial quem atira (gesto/mouse/joystick).
+   **v0.15 (esta):** interface gamer escura (tela inicial +
+   atualização, mira desenhada, botões grandes, fluxo 3 passos),
+   abre sem console preto (`--console` p/ diagnóstico).
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.

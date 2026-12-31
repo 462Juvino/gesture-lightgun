@@ -63,22 +63,41 @@ def fetch_remote_version(timeout: float = 3.0,
 
 
 def ask_update(remote: str, local: str = __version__) -> bool:
-    """Janela básica Atualizar agora/Depois; sem GUI, pergunta no console."""
+    """Janela gamer escura Atualizar agora/Depois; sem GUI, console."""
     try:
         import tkinter as tk
-        from tkinter import messagebox
+        from .ui_theme import (BG, CYAN, MUTED, button,
+                               draw_crosshair, label, style_window)
         root = tk.Tk()
-        root.withdraw()
+        style_window(root, "Mão na Mira — atualização", "520x420")
         root.attributes("-topmost", True)
-        yes = messagebox.askyesno(
-            "Mão na Mira — atualização",
-            f"Atualização disponível!\n\n"
-            f"Você tem a v{local} e saiu a v{remote}.\n\n"
-            f"Atualizar agora? O programa baixa, instala e "
-            f"reinicia sozinho.",
-            parent=root)
-        root.destroy()
-        return bool(yes)
+        canvas = tk.Canvas(root, width=110, height=110, bg=BG,
+                           highlightthickness=0)
+        canvas.pack(pady=(22, 2))
+        draw_crosshair(canvas, 55, 55, 38)
+        label(root, "Atualização disponível!", size=20,
+              bold=True).pack(pady=6)
+        label(root, f"Você tem a v{local}  →  saiu a v{remote}",
+              size=13, color=CYAN).pack()
+        label(root, "Atualizar baixa, instala e reinicia sozinho.\n"
+                    "Suas configurações ficam guardadas.",
+              size=12, color=MUTED, justify="center").pack(pady=10)
+        answer = {"yes": False}
+
+        def choose(yes):
+            answer["yes"] = yes
+            root.destroy()
+
+        row = tk.Frame(root, bg=BG)
+        row.pack(fill="x", padx=28, pady=14)
+        button(row, "⬇  Atualizar agora", lambda: choose(True),
+               primary=True, size=15, height=2).pack(
+                   side="left", expand=True, fill="x", padx=4)
+        button(row, "Depois", lambda: choose(False), size=15,
+               height=2).pack(side="left", expand=True, fill="x",
+                              padx=4)
+        root.mainloop()
+        return answer["yes"]
     except Exception:
         print(f"Atualização disponível: v{local} -> v{remote}.")
         try:

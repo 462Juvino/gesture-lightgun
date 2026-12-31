@@ -1,18 +1,23 @@
-"""Tela inicial simples (v0.14): quem atira/recarrega/start/coin.
+"""Tela inicial (v0.15, visual gamer escuro): quem atira?
 
-Botões grandes, sem PowerShell: presets (só gesto / mão mira +
-mouse atira / mão mira + joystick), por ação gesto liga-desliga,
-botão do mouse e "apertar botão do joystick p/ mapear".
-A mira é sempre a mão na câmera. Salva no config ao clicar JOGAR.
-Sem tkinter (Linux mínimo): pula a tela e usa o config salvo.
-"""
+Fluxo em 3 passos na tela: 1 escolha quem atira (presets ou por
+ação gesto/mouse/joystick) → 2 ▶ JOGAR abre a câmera → 3 levante
+a mão da mira e abra o RetroBat/Batocera. Botões grandes, ícone
+de mira, sem console. Sem tkinter: pula e usa o config salvo."""
 from __future__ import annotations
 
 import time
 
+from . import __version__
 from .external_inputs import ExternalInputs
 from .input_bindings import (ACTIONS, ACTION_LABELS, MOUSE_BUTTONS,
                              MOUSE_LABELS)
+from .ui_theme import (ACCENT, ACCENT_DARK, BG, CYAN, MUTED, PANEL,
+                       TEXT, button, draw_crosshair, font, label,
+                       panel, style_window)
+
+STEPS = ("1  Escolha quem atira", "2  ▶ JOGAR abre a câmera",
+         "3  Levante a mão e abra o RetroBat")
 
 
 def show_setup(cfg) -> bool:
@@ -26,54 +31,75 @@ def show_setup(cfg) -> bool:
 
     ext = ExternalInputs()
     root = tk.Tk()
-    root.title("Mão na Mira — quem atira?")
-    root.geometry("720x640")
+    style_window(root, "Mão na Mira", "900x760")
     result = {"play": False}
     capture = {"action": None, "deadline": 0.0, "baseline": set()}
 
-    tk.Label(root, text="🎯 Mão na Mira", font=("Arial", 26, "bold")).pack(pady=8)
-    tk.Label(root, text="A mira é sempre a sua mão na câmera.\n"
-                        "Escolha quem atira, recarrega, dá start e coin:",
-             font=("Arial", 13)).pack()
-    pad_label = tk.Label(
-        root, font=("Arial", 12, "bold"),
-        text=("🎮 Joystick detectado: " + ext.gamepad_name)
-        if ext.gamepad_name else
-        "🎮 Nenhum joystick detectado (conecte e reabra, ou use gesto/mouse)")
-    pad_label.pack(pady=6)
+    # Cabeçalho: mira desenhada + título + versão
+    head = tk.Frame(root, bg=BG)
+    head.pack(fill="x", padx=28, pady=(18, 4))
+    canvas = tk.Canvas(head, width=96, height=96, bg=BG,
+                       highlightthickness=0)
+    canvas.pack(side="left")
+    draw_crosshair(canvas, 48, 48, 34)
+    titles = tk.Frame(head, bg=BG)
+    titles.pack(side="left", padx=14)
+    label(titles, "MÃO NA MIRA", size=30, bold=True).pack(anchor="w")
+    label(titles, "Sua mão é a pistola. A mira segue você.",
+          size=13, color=CYAN).pack(anchor="w")
+    label(head, f"v{__version__}", size=11, color=MUTED).pack(
+        side="right", anchor="n")
+
+    # 3 passos
+    steps = tk.Frame(root, bg=BG)
+    steps.pack(fill="x", padx=28, pady=10)
+    for text in STEPS:
+        chip = panel(steps)
+        chip.pack(side="left", expand=True, fill="x", padx=4)
+        label(chip, text, size=12, bold=True, bg=PANEL).pack(pady=8)
+
+    pad_label = label(root, size=12, bold=True, color=CYAN, text=(
+        "🎮 Joystick: " + ext.gamepad_name) if ext.gamepad_name else
+        "🎮 Nenhum joystick detectado — gesto e mouse funcionam igual")
+    pad_label.pack(pady=4)
 
     rows = {}
 
     def refresh():
         for action in ACTIONS:
             src = cfg.inputs.get(action)
-            rows[action]["gesture"].config(
-                text="✋ Gesto: LIGADO" if src.gesture else "✋ Gesto: desligado",
-                bg="#2e7d32" if src.gesture else "#eeeeee",
-                fg="white" if src.gesture else "black")
-            rows[action]["mouse"].config(text="🖱 " + MOUSE_LABELS[src.mouse])
+            g = rows[action]["gesture"]
+            g.config(text="✋ Gesto LIGADO" if src.gesture
+                     else "✋ Gesto desligado",
+                     bg=ACCENT_DARK if src.gesture else "#1c2740",
+                     fg=ACCENT if src.gesture else MUTED)
+            g._base_bg = g.cget("bg")
+            rows[action]["mouse"].config(
+                text="🖱 " + MOUSE_LABELS[src.mouse])
             rows[action]["pad"].config(
-                text=(f"🎮 Botão {src.gamepad_button}" if src.gamepad_button
+                text=(f"🎮 Botão {src.gamepad_button}"
+                      if src.gamepad_button
                       else "🎮 Apertar botão p/ mapear"))
 
     def preset(name):
         cfg.inputs.apply_preset(name)
         refresh()
 
-    presets = tk.Frame(root)
-    presets.pack(pady=8)
-    for text, name in (("✋ Só gesto", "gesture"),
-                       ("🖱 Mão mira + mouse atira", "mouse"),
-                       ("🎮 Mão mira + joystick", "gamepad")):
-        tk.Button(presets, text=text, font=("Arial", 13, "bold"),
-                  height=2, command=lambda n=name: preset(n)).pack(
-                      side="left", padx=4)
+    presets = tk.Frame(root, bg=BG)
+    presets.pack(fill="x", padx=28, pady=8)
+    for text, name in (("✋  Só gesto", "gesture"),
+                       ("🖱  Mão mira + mouse atira", "mouse"),
+                       ("🎮  Mão mira + joystick", "gamepad")):
+        button(presets, text, lambda n=name: preset(n), size=13,
+               height=2).pack(side="left", expand=True, fill="x",
+                              padx=4)
 
     for action in ACTIONS:
-        frame = tk.LabelFrame(root, text=ACTION_LABELS[action],
-                              font=("Arial", 14, "bold"))
-        frame.pack(fill="x", padx=16, pady=5)
-        src = cfg.inputs.get(action)
+        frame = panel(root)
+        frame.pack(fill="x", padx=28, pady=5)
+        label(frame, ACTION_LABELS[action], size=14, bold=True,
+              bg=PANEL, width=16, anchor="w").pack(
+                  side="left", padx=(14, 4), pady=10)
 
         def toggle_gesture(a=action):
             s = cfg.inputs.get(a)
@@ -89,7 +115,7 @@ def show_setup(cfg) -> bool:
         def start_capture(a=action):
             capture.update(action=a, deadline=time.monotonic() + 10,
                            baseline=ext.gamepad_pressed())
-            rows[a]["pad"].config(text="🎮 Aperte o botão do joystick…")
+            rows[a]["pad"].config(text="🎮 Aperte o botão…")
 
         def clear_pad(a=action):
             s = cfg.inputs.get(a)
@@ -97,38 +123,44 @@ def show_setup(cfg) -> bool:
             refresh()
 
         rows[action] = {
-            "gesture": tk.Button(frame, font=("Arial", 12, "bold"),
-                                 height=2, width=20, command=toggle_gesture),
-            "mouse": tk.Button(frame, font=("Arial", 12, "bold"),
-                               height=2, width=20, command=cycle_mouse),
-            "pad": tk.Button(frame, font=("Arial", 12, "bold"),
-                             height=2, width=28, command=start_capture),
+            "gesture": button(frame, "", toggle_gesture, size=12,
+                              width=18),
+            "mouse": button(frame, "", cycle_mouse, size=12,
+                            width=18),
+            "pad": button(frame, "", start_capture, size=12,
+                          width=26),
         }
         for btn in rows[action].values():
-            btn.pack(side="left", padx=4, pady=4)
-        tk.Button(frame, text="✖", font=("Arial", 12), height=2,
-                  command=clear_pad).pack(side="left")
+            btn.pack(side="left", expand=True, fill="x",
+                     padx=4, pady=8)
+        button(frame, "✖", clear_pad, size=12, width=3).pack(
+            side="left", padx=(0, 10))
 
+    bottom = tk.Frame(root, bg=BG)
+    bottom.pack(fill="x", padx=28, pady=(8, 0))
     always = tk.BooleanVar(value=cfg.show_setup)
-    tk.Checkbutton(root, text="Abrir esta tela toda vez que iniciar",
-                   variable=always, font=("Arial", 12)).pack(pady=6)
-    tk.Label(root, text="Mouse atirando: o clique passa direto pro jogo, "
-                        "na mira da mão — o programa não atrapalha.",
-             font=("Arial", 11)).pack()
+    tk.Checkbutton(bottom, text="Abrir esta tela toda vez",
+                   variable=always, font=font(11), bg=BG, fg=MUTED,
+                   activebackground=BG, activeforeground=TEXT,
+                   selectcolor=PANEL, cursor="hand2").pack(side="left")
+    label(bottom, "Mouse atirando: o clique passa direto pro jogo, "
+                  "na mira da mão.", size=11, color=MUTED).pack(
+                      side="right")
 
     def play():
         cfg.show_setup = bool(always.get())
         try:
             cfg.save(cfg.config_file)
-            print("Configuração salva em", cfg.config_file, "—", _summary(cfg))
         except OSError as exc:
             print("Não consegui salvar o config:", exc)
         result["play"] = True
         root.destroy()
 
-    tk.Button(root, text="▶  JOGAR", font=("Arial", 22, "bold"),
-              bg="#2e7d32", fg="white", height=2, width=24,
-              command=play).pack(pady=12)
+    button(root, "▶   JOGAR", play, primary=True, size=24,
+           height=2).pack(fill="x", padx=28, pady=(12, 6))
+    label(root, "Depois do JOGAR: levante a mão da mira, segure um "
+                "instante pra travar, e abra o RetroBat / Batocera.",
+          size=12, color=MUTED).pack(pady=(0, 14))
 
     def poll_capture():
         if capture["action"]:
@@ -139,14 +171,14 @@ def show_setup(cfg) -> bool:
                 src.gamepad_button = sorted(pressed)[0]
                 src.gamepad_name = ext.gamepad_name
                 if action in ("shoot", "reload"):
-                    src.gesture = False   # não duplicar com o gesto
+                    src.gesture = False
                 capture["action"] = None
                 refresh()
             elif time.monotonic() > capture["deadline"]:
                 capture["action"] = None
                 refresh()
         if ext.gamepad_name:
-            pad_label.config(text="🎮 Joystick detectado: " + ext.gamepad_name)
+            pad_label.config(text="🎮 Joystick: " + ext.gamepad_name)
         root.after(80, poll_capture)
 
     refresh()
