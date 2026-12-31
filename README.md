@@ -43,7 +43,7 @@ Calibração de 4 cantos (`--calibrate`) é opcional.
 | 👎 polegar pra baixo segurado 0,5s | **Coin** (tecla 5), uma vez |
 
 
-### 🎯 Tela inicial gamer (v0.17) — quem atira?
+### 🎯 Tela inicial profissional (v0.18) — quem atira?
 
 Ao abrir (atalho na área de trabalho, **sem janela preta de
 console**), aparece a tela inicial escura com a mira: **1** escolha
@@ -326,7 +326,8 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    abre sem console preto (`--console` p/ diagnóstico).
    **v0.16:** ▶ JOGAR em rodapé fixo sempre visível,
    conteúdo rolável, janela cabe na tela (não maximizada ok).
-   **v0.17 (esta):** voltar a configurar sem fechar — botão
+   **v0.18 (esta):** interface profissional desenhada em canvas — gradiente, cards arredondados com sombra, botões pill, toggles, presets visuais e chips; atualização no mesmo visual.
+   **v0.17:** voltar a configurar sem fechar — botão
    ⚙ CONFIGURAR na preview / tecla S reabre a tela com a mira
    pausada; ▶ VOLTAR AO JOGO salva e retoma.
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).

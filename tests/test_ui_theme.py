@@ -57,3 +57,21 @@ def test_jogar_rodape_fixo_e_conteudo_rolavel():
     assert "winfo_screenwidth" in src
     assert "winfo_screenheight" in src
     assert "root.resizable(True, True)" in src
+
+
+def test_v018_componentes_canvas_profissionais():
+    src = (ROOT / "gesture_lightgun/ui_theme.py").read_text(
+        encoding="utf-8")
+    for name in ("draw_gradient", "rounded_rect", "draw_card",
+                 "class PillButton", "class PresetCard",
+                 "def preset_card", "def rounded_card"):
+        assert name in src
+    assert "smooth=True" in src          # cantos arredondados reais
+    setup = (ROOT / "gesture_lightgun/setup_ui.py").read_text(
+        encoding="utf-8")
+    assert "preset_card(" in setup and "set_selected" in setup
+    assert "toggle=True" in setup and "chip=True" in setup
+    assert "rounded_card(content" in setup
+    upd = (ROOT / "gesture_lightgun/updater.py").read_text(
+        encoding="utf-8")
+    assert "draw_gradient" in upd and "draw_card" in upd

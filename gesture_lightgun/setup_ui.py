@@ -1,4 +1,4 @@
-"""Tela inicial/configuração (v0.17, visual gamer escuro): quem atira?
+"""Tela inicial/configuração (v0.18, visual profissional em canvas): quem atira?
 
 Fluxo em 3 passos na tela: 1 escolha quem atira (presets ou por
 ação gesto/mouse/joystick) → 2 ▶ JOGAR abre a câmera → 3 levante
@@ -19,7 +19,7 @@ from .input_bindings import (ACTIONS, ACTION_LABELS, MOUSE_BUTTONS,
                              MOUSE_LABELS)
 from .ui_theme import (ACCENT, ACCENT_DARK, BG, CYAN, MUTED, PANEL,
                        TEXT, button, draw_crosshair, font, label,
-                       panel, style_window)
+                       panel, preset_card, rounded_card, style_window)
 
 STEPS = ("1  Escolha quem atira", "2  ▶ JOGAR abre a câmera",
          "3  Levante a mão e abra o RetroBat")
@@ -103,9 +103,10 @@ def show_setup(cfg, returning: bool = False) -> bool:
     steps = tk.Frame(content, bg=BG)
     steps.pack(fill="x", padx=28, pady=10)
     for text in STEPS:
-        chip = panel(steps)
-        chip.pack(side="left", expand=True, fill="x", padx=4)
-        label(chip, text, size=12, bold=True, bg=PANEL).pack(pady=8)
+        chip_canvas, chip = rounded_card(steps, height=52)
+        chip_canvas.pack(side="left", expand=True, fill="x", padx=4)
+        label(chip, text, size=12, bold=True, bg=PANEL).pack(
+            expand=True)
 
     pad_label = label(content, size=12, bold=True, color=CYAN, text=(
         "🎮 Joystick: " + ext.gamepad_name) if ext.gamepad_name else
@@ -130,22 +131,37 @@ def show_setup(cfg, returning: bool = False) -> bool:
                       if src.gamepad_button
                       else "🎮 Apertar botão p/ mapear"))
 
+    preset_cards = {}
+
     def preset(name):
         cfg.inputs.apply_preset(name)
+        for key, card in preset_cards.items():
+            card.set_selected(key == name)
         refresh()
 
+    label(content, "Quem atira?", size=16, bold=True).pack(
+        anchor="w", padx=32, pady=(10, 2))
     presets = tk.Frame(content, bg=BG)
     presets.pack(fill="x", padx=28, pady=8)
-    for text, name in (("✋  Só gesto", "gesture"),
-                       ("🖱  Mão mira + mouse atira", "mouse"),
-                       ("🎮  Mão mira + joystick", "gamepad")):
-        button(presets, text, lambda n=name: preset(n), size=13,
-               height=2).pack(side="left", expand=True, fill="x",
-                              padx=4)
+    for icon, title, desc, name in (
+            ("✋", "Só gesto", "Abriu a mão, atirou", "gesture"),
+            ("🖱", "Mouse atira", "Mão mira, clique atira", "mouse"),
+            ("🎮", "Joystick atira", "Mão mira, botão atira",
+             "gamepad")):
+        card = preset_card(presets, icon, title, desc,
+                           lambda n=name: preset(n))
+        card.pack(side="left", expand=True, fill="x", padx=4)
+        preset_cards[name] = card
+    _shoot = cfg.inputs.get("shoot")
+    _initial = ("mouse" if _shoot.mouse else
+                "gamepad" if _shoot.gamepad_button else "gesture")
+    preset_cards[_initial].set_selected(True)
 
+    label(content, "Ajuste fino por ação", size=16, bold=True).pack(
+        anchor="w", padx=32, pady=(12, 2))
     for action in ACTIONS:
-        frame = panel(content)
-        frame.pack(fill="x", padx=28, pady=5)
+        card_canvas, frame = rounded_card(content, height=76)
+        card_canvas.pack(fill="x", padx=28, pady=5)
         label(frame, ACTION_LABELS[action], size=14, bold=True,
               bg=PANEL, width=16, anchor="w").pack(
                   side="left", padx=(14, 4), pady=10)
@@ -173,11 +189,11 @@ def show_setup(cfg, returning: bool = False) -> bool:
 
         rows[action] = {
             "gesture": button(frame, "", toggle_gesture, size=12,
-                              width=18),
+                              width=18, toggle=True),
             "mouse": button(frame, "", cycle_mouse, size=12,
-                            width=18),
+                            width=18, chip=True),
             "pad": button(frame, "", start_capture, size=12,
-                          width=26),
+                          width=26, chip=True),
         }
         for btn in rows[action].values():
             btn.pack(side="left", expand=True, fill="x",

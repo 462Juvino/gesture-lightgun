@@ -66,29 +66,35 @@ def ask_update(remote: str, local: str = __version__) -> bool:
     """Janela gamer escura Atualizar agora/Depois; sem GUI, console."""
     try:
         import tkinter as tk
-        from .ui_theme import (BG, CYAN, MUTED, button,
-                               draw_crosshair, label, style_window)
+        from .ui_theme import (BG, CYAN, MUTED, PANEL, button,
+                               draw_card, draw_crosshair,
+                               draw_gradient, label, style_window)
         root = tk.Tk()
         style_window(root, "Mão na Mira — atualização", "520x420")
         root.attributes("-topmost", True)
-        canvas = tk.Canvas(root, width=110, height=110, bg=BG,
+        bg_canvas = tk.Canvas(root, width=520, height=420, bg=BG,
+                              highlightthickness=0)
+        bg_canvas.place(x=0, y=0)
+        draw_gradient(bg_canvas, 520, 420)
+        draw_card(bg_canvas, 28, 24, 492, 396, fill=PANEL, radius=24)
+        canvas = tk.Canvas(root, width=110, height=110, bg=PANEL,
                            highlightthickness=0)
-        canvas.pack(pady=(22, 2))
+        canvas.pack(pady=(38, 2))
         draw_crosshair(canvas, 55, 55, 38)
         label(root, "Atualização disponível!", size=20,
-              bold=True).pack(pady=6)
+              bold=True, bg=PANEL).pack(pady=6)
         label(root, f"Você tem a v{local}  →  saiu a v{remote}",
-              size=13, color=CYAN).pack()
+              size=13, color=CYAN, bg=PANEL).pack()
         label(root, "Atualizar baixa, instala e reinicia sozinho.\n"
                     "Suas configurações ficam guardadas.",
-              size=12, color=MUTED, justify="center").pack(pady=10)
+              size=12, color=MUTED, justify="center", bg=PANEL).pack(pady=10)
         answer = {"yes": False}
 
         def choose(yes):
             answer["yes"] = yes
             root.destroy()
 
-        row = tk.Frame(root, bg=BG)
+        row = tk.Frame(root, bg=PANEL)
         row.pack(fill="x", padx=28, pady=14)
         button(row, "⬇  Atualizar agora", lambda: choose(True),
                primary=True, size=15, height=2).pack(
