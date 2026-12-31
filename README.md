@@ -42,6 +42,28 @@ Calibração de 4 cantos (`--calibrate`) é opcional.
 | 👍 joinha segurado 0,5s | **Start** (tecla 1), uma vez |
 | 👎 polegar pra baixo segurado 0,5s | **Coin** (tecla 5), uma vez |
 
+
+### 🖱🎮 Quem atira? Gesto, mouse ou joystick (v0.14)
+
+A **mira é sempre a mão** na câmera — mas atirar/recarregar/start/coin
+podem vir de outra fonte, sozinha ou combinada. Ao abrir, uma **tela
+inicial simples** (botões grandes, sem PowerShell) pergunta quem faz o
+quê, com presets **✋ Só gesto**, **🖱 Mão mira + mouse atira** e
+**🎮 Mão mira + joystick**. Por ação dá pra ligar/desligar o gesto,
+escolher o botão do mouse e **apertar o botão do joystick pra mapear**
+(o programa detecta o controle: XInput no Windows, evdev no
+Linux/Batocera, sem biblioteca nova). Clicou **▶ JOGAR**, salva no
+`config.json` e abre a câmera; desmarque "abrir esta tela toda vez"
+pra ir direto nas próximas (`--setup` reabre, `--no-setup` pula).
+
+- **Mouse sem fio atirando:** o clique físico passa direto pro jogo,
+  exatamente onde a mira da mão está — o programa não atrapalha nem
+  duplica o tiro. Esquerdo atira, direito recarrega (preset mouse).
+- **Joystick:** botão mapeado vira clique/tecla na mira (gatilho RT
+  pra atirar fica ótimo); mapear tiro/recarga desliga o gesto daquela
+  ação pra não duplicar, mas dá pra religar e usar os dois.
+- Mouse também pode virar **start/coin** (clique do meio, por ex.).
+
 **Menu (tecla M alterna jogo/menu):** mão aberta sobre o botão arma,
 fechar clica; chegar já de punho fechado não faz nada, coçar desarma,
 ✊⬆ punho alto segurado volta (Esc). Pinça e recuo só como opção

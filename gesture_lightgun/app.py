@@ -38,7 +38,9 @@ from .config import Config
 from .focus import PREVIEW_TITLE, classify_focus, focus_hint, foreground_title
 from .gestures import (GestureEvent, GestureMachine, HelpMenuToggle,
                        hand_state, is_gun_hand, pinch_ratio)
+from .external_inputs import ExternalInputs
 from .hand_lock import HandObservation, MainHandLock, anatomical_side
+from .input_bindings import EdgeDetector, gesture_allowed
 from .outputs import create_output
 from .smoothing import AimSmoother
 from .tracking import HandTracker, aim_point
@@ -55,8 +57,24 @@ def _load_calibration(cfg: Config) -> Calibration:
 
 
 def run(cfg: Config, calibrate_first: bool = False,
-        calibrate_color_first: bool = False) -> int:
+        calibrate_color_first: bool = False,
+        setup: bool | None = None) -> int:
     import cv2
+
+    # Tela inicial "quem atira?" (v0.14) antes da preview.
+    if cfg.show_setup if setup is None else setup:
+        from .setup_ui import show_setup
+        if not show_setup(cfg):
+            print("Fechado na tela inicial, sem jogar.")
+            return 0
+    ext_inputs = ExternalInputs()
+    edge = EdgeDetector(cfg.inputs)
+    print("Fontes: " + "; ".join(
+        f"{a}={cfg.inputs.get(a).describe()}"
+        for a in ("shoot", "reload", "start", "coin"))
+        + " | mira sempre na mão"
+        + (f" | joystick: {ext_inputs.gamepad_name}"
+           if ext_inputs.gamepad_name else ""))
 
     calibration = _load_calibration(cfg)
     smoother = AimSmoother(cfg.min_cutoff, cfg.beta, cfg.deadzone,
@@ -152,7 +170,8 @@ def run(cfg: Config, calibrate_first: bool = False,
                     aim_cam, object_held = color_tracker.update(frame, now)
                     if aim_cam is not None and not calibrating_active:
                         # 🔫 Flick do objeto pra cima = tiro.
-                        if object_recoil.update(
+                        if cfg.inputs.shoot.gesture and \
+                                object_recoil.update(
                                 None if object_held else aim_cam, now):
                             if now - last_shot_t >= \
                                     cfg.gestures.shoot_cooldown_s:
@@ -181,6 +200,8 @@ def run(cfg: Config, calibrate_first: bool = False,
                         gestures.update(None, now)
                     elif not calibrating_active and not color_calibrating:
                         for event in gestures.update(landmarks, now, second):
+                            if not gesture_allowed(cfg.inputs, event.value):
+                                continue
                             # Não duplicar tiro objeto+mão no mesmo flick.
                             if event is GestureEvent.SHOOT and \
                                     now - last_shot_t < \
@@ -233,6 +254,23 @@ def run(cfg: Config, calibrate_first: bool = False,
                     if color_mode and not help_open:
                         state = (f"objeto {cfg.object_color} não visto: "
                                  "mostre o objeto colorido p/ câmera")
+
+                # Joystick/mouse (start/coin): borda do botão vira
+                # ação na mira da mão. Clique do mouse p/ tiro/
+                # recarga passa direto pro jogo, sem duplicar.
+                if not help_open and not calibrating_active:
+                    for action in edge.update(
+                            ext_inputs.gamepad_pressed(),
+                            ext_inputs.mouse_pressed()):
+                        event = GestureEvent(action)
+                        if event is GestureEvent.SHOOT and \
+                                now - last_shot_t < \
+                                cfg.gestures.shoot_cooldown_s:
+                            continue
+                        _dispatch(event, cfg, out)
+                        state = f"evento: {action} (joystick/mouse)"
+                        if event is GestureEvent.SHOOT:
+                            last_shot_t = now
 
                 banner = None
                 if lock.state == "waiting":

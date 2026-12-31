@@ -41,5 +41,32 @@
     "pause_max_dist": 0.18,
     "pause_min_y": 0.35
   },
-  "back_key": "esc"
+  "back_key": "esc",
+  "show_setup": true,
+  "inputs": {
+    "shoot": {
+      "gesture": true,
+      "mouse": null,
+      "gamepad_button": null,
+      "gamepad_name": null
+    },
+    "reload": {
+      "gesture": true,
+      "mouse": null,
+      "gamepad_button": null,
+      "gamepad_name": null
+    },
+    "start": {
+      "gesture": true,
+      "mouse": null,
+      "gamepad_button": null,
+      "gamepad_name": null
+    },
+    "coin": {
+      "gesture": true,
+      "mouse": null,
+      "gamepad_button": null,
+      "gamepad_name": null
+    }
+  }
 }

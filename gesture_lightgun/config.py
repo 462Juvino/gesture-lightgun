@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .gestures import GestureConfig
 from .hand_lock import normalize_preferred
+from .input_bindings import InputBindings
 
 
 @dataclass
@@ -44,6 +45,9 @@ class Config:
     deadzone: float = 0.0          # sem zona morta: cursor segue a mão
     predict_ms: float = 16.0       # previsão curta ~1 frame
     gestures: GestureConfig = field(default_factory=GestureConfig)
+    # Fontes de tiro/recarga/start/coin (v0.14): gesto/mouse/joystick.
+    inputs: InputBindings = field(default_factory=InputBindings)
+    show_setup: bool = True    # tela inicial "quem atira?" ao abrir
 
     def __post_init__(self) -> None:
         self.main_hand = normalize_preferred(self.main_hand)
@@ -52,11 +56,13 @@ class Config:
     def load(cls, path: str | Path) -> "Config":
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         gestures = data.pop("gestures", {})
+        inputs = data.pop("inputs", None)
         cfg = cls(**{k: v for k, v in data.items()
                      if k in cls.__dataclass_fields__})
         cfg.gestures = GestureConfig(**{
             k: v for k, v in gestures.items()
             if k in GestureConfig.__dataclass_fields__})
+        cfg.inputs = InputBindings.from_dict(inputs)
         return cfg
 
     def save(self, path: str | Path) -> None:

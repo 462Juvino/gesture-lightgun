@@ -72,6 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
                         "(padrão), down=mão aberta descendo, off=desliga")
     p.add_argument("--version", action="version",
                    version=f"Mão na Mira v{__version__}")
+    p.add_argument("--setup", action="store_true",
+                   help="abrir a tela inicial quem atira? (gesto/"
+                        "mouse/joystick) mesmo se desligada no config")
+    p.add_argument("--no-setup", action="store_true",
+                   help="pular a tela inicial e jogar direto")
     p.add_argument("--no-update-check", action="store_true",
                    help="não checar atualização no GitHub ao abrir")
     p.add_argument("--recoil-speed", type=float,
@@ -140,7 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     from .app import run
     try:
         return run(cfg, calibrate_first=args.calibrate,
-                   calibrate_color_first=args.calibrate_color)
+                   calibrate_color_first=args.calibrate_color,
+                   setup=True if args.setup else
+                   False if args.no_setup else None)
     except (RuntimeError, PermissionError) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 1
