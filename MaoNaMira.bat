@@ -28,6 +28,10 @@ if not exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto :erro
 )
 
+rem Primeira vez: cria o atalho "Mao na Mira" na area de trabalho
+rem (icone proprio). Depois e so dois cliques no atalho, sem PowerShell.
+if not exist ".atalho-criado" ".venv\Scripts\python.exe" -m gesture_lightgun.shortcut
+
 ".venv\Scripts\python.exe" -m gesture_lightgun %*
 if errorlevel 1 pause
 exit /b %errorlevel%

@@ -254,10 +254,13 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    **v0.9:** lado corrigido no espelho (sua direita = DIREITA),
    ✋⬆ mão aberta alta abre/fecha o menu de gestos na preview,
    log "mão voltou" só em transição real (debounce, sem spam).
-   **v0.10 (esta):** ajuda mais fácil (aberta pra cima 0,7s, limiar
+   **v0.10:** ajuda mais fácil (aberta pra cima 0,7s, limiar
    baixo, anel grande, dica no rodapé, aberta subindo conta),
    👍 joinha 0,5s = Start e 👎 polegar pra baixo 0,5s = Coin,
    preview grande PUNHO = MIRA / ABRIU = TIRO.
+   **v0.11 (esta):** primeira abertura cria o atalho "Mão na Mira"
+   (ícone próprio) na área de trabalho — depois é só dois cliques
+   nele, sem PowerShell/terminal (Windows e Linux).
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.
@@ -273,14 +276,17 @@ MIT — veja [LICENSE](LICENSE).
 
 1. Baixe o projeto (Code → Download ZIP no GitHub) e extraia.
 2. **Windows:** dois cliques em **`MaoNaMira.bat`** — ele acha o Python
-   (mesmo fora do PATH), instala tudo na primeira vez e abre o programa.
-   Sem PowerShell, sem digitar comando. (Precisa do Python instalado:
-   python.org, marcando "Add python.exe to PATH" ajuda, mas não é
-   obrigatório.) **Linux:** `./installer/instalar-linux.sh`.
+   (mesmo fora do PATH), instala tudo na primeira vez, cria o atalho
+   **"Mão na Mira"** (ícone próprio) na **área de trabalho** e abre o
+   programa. Sem PowerShell, sem digitar comando. (Precisa do Python
+   instalado: python.org, marcando "Add python.exe to PATH" ajuda, mas
+   não é obrigatório.) **Linux:** `./installer/instalar-linux.sh`.
 3. Levante a mão da mira e segure — o modelo baixa sozinho na
-   primeira vez. Pronto.
+   primeira vez. Pronto. **Das próximas vezes, é só dois cliques no
+   atalho "Mão na Mira" da área de trabalho.**
 - **Linux:** `./installer/instalar-linux.sh` cria venv + atalho
-  "Mão na Mira". **Batocera:** mesmo script num venv em `/userdata`
+  "Mão na Mira" na área de trabalho e no menu de aplicativos.
+  **Batocera:** mesmo script num venv em `/userdata`
   (backup antes se o disco estiver ruim — ver docs/batocera.md).
 - **Calibração guiada:** `--calibrate` mostra "CALIBRA 1/4": punho
   fechado no canto indicado, **abra a mão** e ele captura sozinho.

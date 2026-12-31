@@ -5,3 +5,5 @@ calibration.json
 config.json
 hand_landmarker.task
 *.task
+.atalho-criado
+assets/
