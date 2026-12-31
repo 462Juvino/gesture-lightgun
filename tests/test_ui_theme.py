@@ -1,4 +1,4 @@
-"""v0.15: interface gamer escura, fluxo 3 passos, sem console."""
+"""v0.15/v0.16: interface gamer, JOGAR em rodapé fixo visível."""
 from pathlib import Path
 
 from gesture_lightgun import ui_theme
@@ -38,3 +38,22 @@ def test_atualizacao_usa_tema_sem_messagebox():
 def test_launcher_sem_console():
     bat = (ROOT / "MaoNaMira.bat").read_text(encoding="utf-8")
     assert "pythonw.exe" in bat and "--console" in bat
+
+
+def test_jogar_rodape_fixo_e_conteudo_rolavel():
+    """Janela não maximizada: JOGAR nunca fica escondido."""
+    src = (ROOT / "gesture_lightgun/setup_ui.py").read_text(
+        encoding="utf-8")
+    # rodapé reservado antes do conteúdo, colado embaixo
+    assert 'footer.pack(side="bottom", fill="x")' in src
+    assert src.index('footer.pack(side="bottom"') < \
+        src.index("scroll.pack(")
+    # JOGAR dentro do rodapé, não no fim do conteúdo rolável
+    assert 'button(footer, "▶   VOLTAR AO JOGO" if returning' in src
+    assert 'button(root, "▶   JOGAR"' not in src
+    assert 'button(content, "▶   JOGAR"' not in src
+    # conteúdo rola (scrollbar + rodinha) e janela cabe na tela
+    assert "tk.Scrollbar" in src and "<MouseWheel>" in src
+    assert "winfo_screenwidth" in src
+    assert "winfo_screenheight" in src
+    assert "root.resizable(True, True)" in src

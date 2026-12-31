@@ -1,9 +1,14 @@
-"""Tela inicial (v0.15, visual gamer escuro): quem atira?
+"""Tela inicial/configuração (v0.17, visual gamer escuro): quem atira?
 
 Fluxo em 3 passos na tela: 1 escolha quem atira (presets ou por
 ação gesto/mouse/joystick) → 2 ▶ JOGAR abre a câmera → 3 levante
 a mão da mira e abra o RetroBat/Batocera. Botões grandes, ícone
-de mira, sem console. Sem tkinter: pula e usa o config salvo."""
+de mira, sem console. O ▶ JOGAR mora num rodapé fixo, sempre
+visível mesmo com a janela não maximizada/tela pequena: o
+conteúdo rola, o rodapé não. Reabre no meio do jogo (v0.17,
+returning=True: botão ⚙/tecla S na preview) sem fechar o programa:
+a mira pausa, ajusta, ▶ VOLTAR AO JOGO salva e retoma. Sem
+tkinter: pula e usa o config."""
 from __future__ import annotations
 
 import time
@@ -20,8 +25,13 @@ STEPS = ("1  Escolha quem atira", "2  ▶ JOGAR abre a câmera",
          "3  Levante a mão e abra o RetroBat")
 
 
-def show_setup(cfg) -> bool:
-    """True = jogar; False = usuário fechou sem jogar."""
+def show_setup(cfg, returning: bool = False) -> bool:
+    """True = jogar/voltar ao jogo; False = fechou sem jogar.
+
+    returning=True: reaberta da preview no meio do jogo (⚙/S);
+    o botão vira ▶ VOLTAR AO JOGO e fechar no X só volta ao jogo
+    (quem chama retoma de qualquer jeito, sem fechar o programa).
+    """
     try:
         import tkinter as tk
     except ImportError:
@@ -31,12 +41,51 @@ def show_setup(cfg) -> bool:
 
     ext = ExternalInputs()
     root = tk.Tk()
-    style_window(root, "Mão na Mira", "900x760")
+    # Cabe na tela mesmo pequena/com escala: nunca maior que ela.
+    win_w = min(900, max(640, root.winfo_screenwidth() - 40))
+    win_h = min(760, max(480, root.winfo_screenheight() - 80))
+    style_window(root, "Mão na Mira", f"{win_w}x{win_h}")
+    root.resizable(True, True)
+    root.minsize(640, 480)
     result = {"play": False}
     capture = {"action": None, "deadline": 0.0, "baseline": set()}
 
+    # Rodapé FIXO primeiro (pack side=bottom reserva o espaço):
+    # ▶ JOGAR sempre visível, janela maximizada ou não.
+    footer = tk.Frame(root, bg=BG, highlightthickness=1,
+                      highlightbackground="#2a3a5c")
+    footer.pack(side="bottom", fill="x")
+
+    # Conteúdo rolável acima do rodapé (canvas + scrollbar + roda).
+    scroll = tk.Canvas(root, bg=BG, highlightthickness=0)
+    bar = tk.Scrollbar(root, orient="vertical",
+                       command=scroll.yview)
+    scroll.configure(yscrollcommand=bar.set)
+    bar.pack(side="right", fill="y")
+    scroll.pack(side="top", fill="both", expand=True)
+    content = tk.Frame(scroll, bg=BG)
+    win_id = scroll.create_window((0, 0), window=content,
+                                  anchor="nw")
+    content.bind("<Configure>", lambda _e: scroll.configure(
+        scrollregion=scroll.bbox("all")))
+    scroll.bind("<Configure>", lambda e: scroll.itemconfigure(
+        win_id, width=e.width))
+
+    def _wheel(event):
+        delta = getattr(event, "delta", 0)
+        if delta:
+            scroll.yview_scroll(-1 if delta > 0 else 1, "units")
+        elif getattr(event, "num", 0) == 4:
+            scroll.yview_scroll(-1, "units")
+        elif getattr(event, "num", 0) == 5:
+            scroll.yview_scroll(1, "units")
+
+    root.bind_all("<MouseWheel>", _wheel)
+    root.bind_all("<Button-4>", _wheel)
+    root.bind_all("<Button-5>", _wheel)
+
     # Cabeçalho: mira desenhada + título + versão
-    head = tk.Frame(root, bg=BG)
+    head = tk.Frame(content, bg=BG)
     head.pack(fill="x", padx=28, pady=(18, 4))
     canvas = tk.Canvas(head, width=96, height=96, bg=BG,
                        highlightthickness=0)
@@ -51,14 +100,14 @@ def show_setup(cfg) -> bool:
         side="right", anchor="n")
 
     # 3 passos
-    steps = tk.Frame(root, bg=BG)
+    steps = tk.Frame(content, bg=BG)
     steps.pack(fill="x", padx=28, pady=10)
     for text in STEPS:
         chip = panel(steps)
         chip.pack(side="left", expand=True, fill="x", padx=4)
         label(chip, text, size=12, bold=True, bg=PANEL).pack(pady=8)
 
-    pad_label = label(root, size=12, bold=True, color=CYAN, text=(
+    pad_label = label(content, size=12, bold=True, color=CYAN, text=(
         "🎮 Joystick: " + ext.gamepad_name) if ext.gamepad_name else
         "🎮 Nenhum joystick detectado — gesto e mouse funcionam igual")
     pad_label.pack(pady=4)
@@ -85,7 +134,7 @@ def show_setup(cfg) -> bool:
         cfg.inputs.apply_preset(name)
         refresh()
 
-    presets = tk.Frame(root, bg=BG)
+    presets = tk.Frame(content, bg=BG)
     presets.pack(fill="x", padx=28, pady=8)
     for text, name in (("✋  Só gesto", "gesture"),
                        ("🖱  Mão mira + mouse atira", "mouse"),
@@ -95,7 +144,7 @@ def show_setup(cfg) -> bool:
                               padx=4)
 
     for action in ACTIONS:
-        frame = panel(root)
+        frame = panel(content)
         frame.pack(fill="x", padx=28, pady=5)
         label(frame, ACTION_LABELS[action], size=14, bold=True,
               bg=PANEL, width=16, anchor="w").pack(
@@ -136,7 +185,7 @@ def show_setup(cfg) -> bool:
         button(frame, "✖", clear_pad, size=12, width=3).pack(
             side="left", padx=(0, 10))
 
-    bottom = tk.Frame(root, bg=BG)
+    bottom = tk.Frame(footer, bg=BG)
     bottom.pack(fill="x", padx=28, pady=(8, 0))
     always = tk.BooleanVar(value=cfg.show_setup)
     tk.Checkbutton(bottom, text="Abrir esta tela toda vez",
@@ -156,10 +205,14 @@ def show_setup(cfg) -> bool:
         result["play"] = True
         root.destroy()
 
-    button(root, "▶   JOGAR", play, primary=True, size=24,
+    button(footer, "▶   VOLTAR AO JOGO" if returning else "▶   JOGAR",
+           play, primary=True, size=24,
            height=2).pack(fill="x", padx=28, pady=(12, 6))
-    label(root, "Depois do JOGAR: levante a mão da mira, segure um "
-                "instante pra travar, e abra o RetroBat / Batocera.",
+    label(footer, ("Mira pausada enquanto configura. Salvar volta "
+                   "ao jogo sem fechar o programa."
+                   if returning else
+                   "Depois do JOGAR: levante a mão da mira, segure um "
+                   "instante pra travar, e abra o RetroBat / Batocera."),
           size=12, color=MUTED).pack(pady=(0, 14))
 
     def poll_capture():

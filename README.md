@@ -43,14 +43,25 @@ Calibração de 4 cantos (`--calibrate`) é opcional.
 | 👎 polegar pra baixo segurado 0,5s | **Coin** (tecla 5), uma vez |
 
 
-### 🎯 Tela inicial gamer (v0.15) — quem atira?
+### 🎯 Tela inicial gamer (v0.17) — quem atira?
 
 Ao abrir (atalho na área de trabalho, **sem janela preta de
 console**), aparece a tela inicial escura com a mira: **1** escolha
 quem atira, **2** clique **▶ JOGAR** (abre a câmera), **3** levante
 a mão da mira pra travar e abra o **RetroBat/Batocera**. A janela de
-atualização segue o mesmo visual. Diagnóstico com console:
+atualização segue o mesmo visual. O **▶ JOGAR fica num rodapé fixo,
+sempre visível** mesmo com a janela não maximizada ou tela pequena —
+o conteúdo rola (barra/rodinha do mouse), o botão não some.
+Diagnóstico com console:
 `MaoNaMira.bat --console`.
+
+**Voltar a configurar sem fechar (v0.17):** já jogando, clique no
+botão **⚙ CONFIGURAR** no canto da preview (ou aperte **S** com a
+preview em foco; o menu de ajuda ✋⬆ também lembra). A mira pausa,
+a tela de configuração reabre, você ajusta quem atira/recarrega e
+clica **▶ VOLTAR AO JOGO** — salva, aplica na hora e retoma o jogo,
+sem fechar o programa nem a câmera. Fechar no X também volta ao
+jogo.
 
 ### 🖱🎮 Quem atira? Gesto, mouse ou joystick (v0.14)
 
@@ -310,9 +321,14 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    na preview. Sem internet abre normal. `--no-update-check`
    desliga a checagem, `--version` mostra a versão.
    **v0.14:** tela inicial quem atira (gesto/mouse/joystick).
-   **v0.15 (esta):** interface gamer escura (tela inicial +
+   **v0.15:** interface gamer escura (tela inicial +
    atualização, mira desenhada, botões grandes, fluxo 3 passos),
    abre sem console preto (`--console` p/ diagnóstico).
+   **v0.16:** ▶ JOGAR em rodapé fixo sempre visível,
+   conteúdo rolável, janela cabe na tela (não maximizada ok).
+   **v0.17 (esta):** voltar a configurar sem fechar — botão
+   ⚙ CONFIGURAR na preview / tecla S reabre a tela com a mira
+   pausada; ▶ VOLTAR AO JOGO salva e retoma.
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
 3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
    e pedido de inclusão na lista de lightguns do Batocera.

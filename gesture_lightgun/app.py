@@ -18,8 +18,13 @@ fecha. 👍 joinha 0,5s = START (1), 👎 polegar p/ baixo 0,5s = COIN
 (5). Preview mostra grande PUNHO = MIRA / ABRIU = TIRO. Com a ajuda
 aberta, mira e gestos do jogo ficam parados (só fechar vale).
 
+Voltar a configurar (v0.17): botão ⚙ CONFIGURAR na preview ou
+tecla S reabre a tela de configuração sem fechar o programa —
+mira e gestos pausam enquanto ela está aberta; salvar
+(▶ VOLTAR AO JOGO) aplica as fontes novas e retoma o jogo.
+
 Janela de preview mostra a mira, o estado do gesto e o FPS.
-Teclas na janela: q sai, m alterna jogo/menu, h recalibra/troca a
+Teclas na janela: q sai, s configura, m alterna jogo/menu, h recalibra/troca a
 mão da mira, c recalibra cantos, o cor do objeto, 1 start, 5 coin
 (reserva pelo teclado), espaço captura o canto durante a calibração
 / amostra a cor no centro.
@@ -54,6 +59,17 @@ def _load_calibration(cfg: Config) -> Calibration:
     print("Sem calibração salva: mira 1:1 proporcional (centro=centro). "
           "Aperte 'c' na janela (ou rode com --calibrate) para calibrar.")
     return Calibration()
+
+
+def config_button_rect(w: int, h: int):
+    """Retângulo do botão ⚙ CONFIGURAR na preview (canto inf. dir.)."""
+    bw, bh = min(252, w - 20), 44
+    return (w - bw - 10, h - bh - 48, w - 10, h - 48)
+
+
+def point_in_config_button(x: int, y: int, w: int, h: int) -> bool:
+    x0, y0, x1, y1 = config_button_rect(w, h)
+    return x0 <= x <= x1 and y0 <= y <= y1
 
 
 def run(cfg: Config, calibrate_first: bool = False,
@@ -101,7 +117,7 @@ def run(cfg: Config, calibrate_first: bool = False,
         aim_desc = (f"objeto {cfg.object_color}" if color_mode
                     else "mão")
         print(f"Mão na Mira v{__version__} | Saída: {out.name} | câmera {cfg.camera} | mira: "
-              f"{aim_desc} | {cfg.gestures.context} (m alterna) | q sai, "
+              f"{aim_desc} | {cfg.gestures.context} (m alterna) | q sai, s configura, "
               "h troca a mão da mira, c recalibra cantos, o cor, "
               "1 start, 5 coin")
         side_pt = {"right": "DIREITA", "left": "ESQUERDA"}.get(
@@ -117,6 +133,12 @@ def run(cfg: Config, calibrate_first: bool = False,
         last_focus_t, focus_line = 0.0, focus_hint(None)
         last_shot_t = -1e9
         calib_was_fist = False
+        setup_click = {"open": False, "size": (640, 480)}
+
+        def _on_preview_mouse(event, x, y, _flags, _param):
+            if event == cv2.EVENT_LBUTTONDOWN and \
+                    point_in_config_button(x, y, *setup_click["size"]):
+                setup_click["open"] = True
         try:
             while True:
                 frame, frame_t = cam.latest()
@@ -288,6 +310,7 @@ def run(cfg: Config, calibrate_first: bool = False,
                 if now - last_focus_t > 0.5:
                     last_focus_t = now
                     focus_line = focus_hint(foreground_title())
+                setup_click["size"] = (frame.shape[1], frame.shape[0])
                 _draw_preview(cv2, frame, landmarks, aim_screen,
                               f"{state} | {focus_line}",
                               fps_ema, gestures.hold_progress(),
@@ -301,9 +324,27 @@ def run(cfg: Config, calibrate_first: bool = False,
                               help_progress=help_menu.progress(),
                               big_state=_big_state(
                                   landmarks, gestures.context,
-                                  now - last_shot_t < 0.6, help_open))
+                                  now - last_shot_t < 0.6, help_open),
+                              mouse_cb=_on_preview_mouse)
                 key = cv2.waitKey(1) & 0xFF
-                if key == ord("q"):
+                if key == ord("s") or setup_click["open"]:
+                    # ⚙ Configurar sem fechar: mira/gestos pausam
+                    # (loop bloqueado na tela), salvar retoma o jogo
+                    # já com as fontes novas. Fechar no X também
+                    # volta ao jogo — programa não fecha aqui.
+                    setup_click["open"] = False
+                    print("Configurando (mira pausada)...")
+                    from .setup_ui import show_setup
+                    show_setup(cfg, returning=True)
+                    edge = EdgeDetector(cfg.inputs)
+                    gestures.reset()
+                    smoother.reset()
+                    help_menu = HelpMenuToggle()
+                    last_frame_t = 0.0
+                    print("De volta ao jogo. Fontes: " + "; ".join(
+                        f"{a}={cfg.inputs.get(a).describe()}"
+                        for a in ("shoot", "reload", "start", "coin")))
+                elif key == ord("q"):
                     break
                 elif key == ord("m"):
                     gestures.set_context(
@@ -410,7 +451,8 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                   progress=None, shot_flash=False, color_tracker=None,
                   color_calibrating=False, other_landmarks=None,
                   main_side=None, banner=None, help_visible=False,
-                  help_progress=None, big_state=None) -> None:
+                  help_progress=None, big_state=None,
+                  mouse_cb=None) -> None:
     h, w = frame.shape[:2]
     if color_tracker is not None and color_tracker.last_mask is not None:
         # Máscara da cor por cima (translúcida) + contorno do objeto.
@@ -503,7 +545,7 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
             "Polegar p/ baixo 0,5s .. COIN (tecla 5)",
             "Menu (tecla M): aberta arma, fechar clica",
             "Punho alto segurado .... voltar (menu)",
-            "Teclas: q sai  m jogo/menu  h troca mao",
+            "Teclas: q sai  s CONFIGURAR  m jogo/menu  h mao",
             "        c cantos  1 start  5 coin",
         ]
         pw = min(w - 40, 560)
@@ -522,10 +564,16 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                         (0, 255, 255) if i == 0 else (255, 255, 255),
                         2)
     else:
-        hint = "AJUDA: mao aberta p/ cima segure 0,7s | joinha=START polegar baixo=COIN"
+        hint = "AJUDA: mao aberta p/ cima 0,7s | S/botao = CONFIGURAR sem fechar"
         cv2.rectangle(frame, (0, h - 40), (w - 1, h - 1), (0, 0, 0), -1)
         cv2.putText(frame, hint, (10, h - 13),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 255, 255), 2)
+    # Botão ⚙ CONFIGURAR (clicável) — volta à interface sem fechar.
+    bx0, by0, bx1, by1 = config_button_rect(w, h)
+    cv2.rectangle(frame, (bx0, by0), (bx1, by1), (32, 24, 16), -1)
+    cv2.rectangle(frame, (bx0, by0), (bx1, by1), (0, 200, 255), 2)
+    cv2.putText(frame, "CONFIGURAR (tecla S)", (bx0 + 14, by1 - 14),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 200, 255), 2)
     if big_state and not help_visible:
         (tw, _), _ = cv2.getTextSize(big_state, cv2.FONT_HERSHEY_SIMPLEX,
                                      1.1, 3)
@@ -537,10 +585,13 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
     cv2.putText(frame, f"v{__version__} | {state} | {fps:.0f} fps", (10, 24),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     if not getattr(_draw_preview, "_placed", False):
+        # (callback do botão ⚙ é registrado em run via _mouse_cb)
         # Preview pequena no canto: nao cobre o centro do jogo nem
         # recebe o clique da mira (antes abria grande no meio).
         cv2.namedWindow(PREVIEW_TITLE, cv2.WINDOW_NORMAL)
         cv2.resizeWindow(PREVIEW_TITLE, 480, 360)
         cv2.moveWindow(PREVIEW_TITLE, 0, 0)
+        if mouse_cb is not None:
+            cv2.setMouseCallback(PREVIEW_TITLE, mouse_cb)
         _draw_preview._placed = True
     cv2.imshow(PREVIEW_TITLE, frame)
