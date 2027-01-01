@@ -39,10 +39,17 @@
     "context": "game",
     "pause_hold_s": 2.5,
     "pause_max_dist": 0.18,
-    "pause_min_y": 0.35
+    "pause_min_y": 0.35,
+    "open_min_fingers": 3,
+    "fist_max_fingers": 0
   },
   "back_key": "esc",
   "show_setup": true,
+  "players": 1,
+  "p2_shoot_key": "x",
+  "p2_reload_key": "z",
+  "p2_start_key": "2",
+  "p2_coin_key": "6",
   "inputs": {
     "shoot": {
       "gesture": true,

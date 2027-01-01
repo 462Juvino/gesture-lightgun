@@ -145,18 +145,61 @@ class MainHandLock:
 
     # --- passo principal ------------------------------------------
     def update(self, hands, t: float) -> LockResult:
-        obs = [self._coerce(h) for h in (hands or [])]
+        obs = [self.coerce(h) for h in (hands or [])]
         if self.state == "waiting":
             return self._update_waiting(obs, t)
         return self._update_locked(obs, t)
 
-    def _coerce(self, hand) -> HandObservation:
+    def coerce(self, hand) -> HandObservation:
+        """Normaliza uma detecção (lado sem confiança vira None)."""
         if isinstance(hand, HandObservation):
             side = normalize_side(hand.side)
             if hand.side_score < self.min_side_score:
                 side = None
             return HandObservation(hand.landmarks, side, hand.side_score)
         return HandObservation(list(hand))  # só landmarks, sem lado
+
+    # --- identidade (usado também pelo modo 2 jogadores) ----------
+    def predicted_palm(self, t: float) -> Point | None:
+        """Onde a mão travada deve estar agora (posição + velocidade)."""
+        if self._last_palm is None:
+            return None
+        dt = 0.0 if self._last_seen_t is None else max(
+            t - self._last_seen_t, 0.0)
+        step = min(dt, 0.5)  # previsão curta, sem extrapolar longe
+        return (self._last_palm[0] + self._velocity[0] * step,
+                self._last_palm[1] + self._velocity[1] * step)
+
+    def _continuity_gate(self, t: float) -> float:
+        dt = 0.0 if self._last_seen_t is None else max(
+            t - self._last_seen_t, 0.0)
+        return min(self.continuity_base + self.continuity_speed * dt,
+                   self.continuity_max)
+
+    def accepts(self, obs: HandObservation, t: float) -> bool:
+        """Esta detecção pode ser a mão travada? (só já travada)
+
+        Mesmo lado: sim, onde reaparecer. Lado oposto: nunca.
+        Sem lado confiável (ou trava sem lado): só por continuidade,
+        perto da posição prevista."""
+        if self.state == "waiting":
+            return False
+        if self.side is not None and obs.side is not None:
+            return obs.side == self.side
+        predicted = self.predicted_palm(t)
+        return (predicted is not None
+                and _dist(obs.palm, predicted)
+                <= self._continuity_gate(t))
+
+    def assignment_cost(self, obs: HandObservation, t: float) -> float:
+        """Custo de atribuir esta detecção à trava (menor = mais a
+        mesma mão): distância até a posição prevista. No 2P, quando
+        os dois usam a mesma mão (ex.: os dois a direita), é a
+        continuidade que separa quem é quem."""
+        predicted = self.predicted_palm(t)
+        if predicted is None:
+            return 0.0
+        return _dist(obs.palm, predicted)
 
     # --- calibração inicial ---------------------------------------
     def _update_waiting(self, obs: list[HandObservation],
@@ -209,28 +252,8 @@ class MainHandLock:
                        t: float) -> LockResult:
         dt = 0.0 if self._last_seen_t is None else max(
             t - self._last_seen_t, 0.0)
-        predicted = self._last_palm
-        if predicted is not None:
-            step = min(dt, 0.5)  # previsão curta, sem extrapolar longe
-            predicted = (predicted[0] + self._velocity[0] * step,
-                         predicted[1] + self._velocity[1] * step)
-        gate = min(self.continuity_base + self.continuity_speed * dt,
-                   self.continuity_max)
-
-        def eligible(o: HandObservation) -> bool:
-            if self.side is not None:
-                if o.side == self.side:
-                    return True   # mesma mão, onde quer que reapareça
-                if o.side is not None:
-                    return False  # outra mão: nunca rouba, nem colada
-                # Sem lado confiável: só por continuidade.
-                return (predicted is not None
-                        and _dist(o.palm, predicted) <= gate)
-            # Travou sem lado conhecido: identidade é a continuidade.
-            return (predicted is not None
-                    and _dist(o.palm, predicted) <= gate)
-
-        candidates = [o for o in obs if eligible(o)]
+        predicted = self.predicted_palm(t)
+        candidates = [o for o in obs if self.accepts(o, t)]
         if not candidates:
             if self.state != "lost":
                 self._lost_since = t  # só a transição marca o início

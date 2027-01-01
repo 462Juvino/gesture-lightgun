@@ -23,6 +23,19 @@ tecla S reabre a tela de configuração sem fechar o programa —
 mira e gestos pausam enquanto ela está aberta; salvar
 (▶ VOLTAR AO JOGO) aplica as fontes novas e retoma o jogo.
 
+2 jogadores (players=2, players.py): calibração em sequência —
+P1 (esquerda da preview, verde) levanta a mão e trava, depois P2
+(direita, ciano). P1 mira no mouse como sempre; P2 mira desenhada
+na preview (mira ciano + faísca no tiro) e atira pela tecla
+configurável p2_shoot_key. Honesto: emulador com 2 guns exige um
+2º dispositivo — este modo não cria a 2ª gun. Cada um no seu lado:
+cruzar as mãos pode trocar os jogadores (identidade é lado +
+continuidade; com os dois usando a mesma mão, só continuidade).
+A câmera lê 2 mãos no total: em 2P recarga encostando a outra mão
+e pausa 🙏 não valem (recarga = --reload-mode down ou fonte
+mouse/joystick do P1); mira por objeto colorido também é só 1P.
+Tecla h recalibra os dois (P1, depois P2).
+
 Janela de preview mostra a mira, o estado do gesto e o FPS.
 Teclas na janela: q sai, s configura, m alterna jogo/menu, h recalibra/troca a
 mão da mira, c recalibra cantos, o cor do objeto, 1 start, 5 coin
@@ -32,6 +45,7 @@ mão da mira, c recalibra cantos, o cor do objeto, 1 start, 5 coin
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from .calibration import CORNER_NAMES, Calibration
@@ -47,6 +61,7 @@ from .external_inputs import ExternalInputs
 from .hand_lock import HandObservation, MainHandLock, anatomical_side
 from .input_bindings import EdgeDetector, gesture_allowed
 from .outputs import create_output
+from .players import PLAYER_COLORS_BGR, TwoPlayerHandLock
 from .smoothing import AimSmoother
 from .tracking import HandTracker, aim_point
 
@@ -98,9 +113,19 @@ def run(cfg: Config, calibrate_first: bool = False,
     gestures = GestureMachine(cfg.gestures)
     help_menu = HelpMenuToggle()
     hand_lock = MainHandLock(cfg.main_hand)
+    # 2 jogadores: estado paralelo do P2 (o caminho 1P não muda).
+    two_players = cfg.players == 2
+    two_lock = TwoPlayerHandLock(cfg.main_hand) if two_players else None
+    gestures2 = (GestureMachine(replace(cfg.gestures))
+                 if two_players else None)
+    smoother2 = (AimSmoother(cfg.min_cutoff, cfg.beta, cfg.deadzone,
+                             cfg.predict_ms) if two_players else None)
     calibrating: list[tuple[float, float]] = [] if calibrate_first else []
     calibrating_active = calibrate_first
-    color_mode = cfg.aim_mode == "color"
+    color_mode = cfg.aim_mode == "color" and not two_players
+    if two_players and cfg.aim_mode == "color":
+        print("2 jogadores: mira por objeto colorido é só p/ 1 "
+              "jogador — os dois miram com a mão.")
     color_calibrating = calibrate_color_first
     color_tracker = ColorAimTracker(
         color=cfg.object_color, tolerance=cfg.color_tolerance,
@@ -122,16 +147,29 @@ def run(cfg: Config, calibrate_first: bool = False,
               "1 start, 5 coin")
         side_pt = {"right": "DIREITA", "left": "ESQUERDA"}.get(
             cfg.main_hand)
-        print("Mão principal: levante a mão "
-              + (f"{side_pt} " if side_pt else "da mira ")
-              + "e segure um instante p/ travar. A outra mão só "
-                "recarrega/pausa e nunca rouba a mira.")
+        if two_players:
+            print("2 jogadores: P1 (esquerda da preview, verde) "
+                  "levanta a mão e segura p/ travar; depois o P2 "
+                  "(direita, ciano) faz o mesmo. Cada um no seu "
+                  "lado — cruzar as mãos pode trocar os jogadores.")
+            print(f"P1 mira no mouse como sempre. P2 mira na "
+                  f"preview e atira na tecla '{cfg.p2_shoot_key}' "
+                  f"(recarga '{cfg.p2_reload_key}', start "
+                  f"'{cfg.p2_start_key}', coin '{cfg.p2_coin_key}'). "
+                  "Emulador com 2 guns exige 2º dispositivo: este "
+                  "modo não cria a 2ª gun.")
+        else:
+            print("Mão principal: levante a mão "
+                  + (f"{side_pt} " if side_pt else "da mira ")
+                  + "e segure um instante p/ travar. A outra mão só "
+                    "recarrega/pausa e nunca rouba a mira.")
         if color_calibrating:
             print("Calibração da cor: segure o objeto no CENTRO da "
                   "câmera (dentro da caixa) e aperte ESPAÇO.")
         fps_ema, last_t, last_frame_t = 0.0, time.monotonic(), 0.0
         last_focus_t, focus_line = 0.0, focus_hint(None)
         last_shot_t = -1e9
+        last_shot_t2 = -1e9    # tiro do P2 (faísca/flash ciano)
         calib_was_fist = False
         setup_click = {"open": False, "size": (640, 480)}
 
@@ -161,21 +199,53 @@ def run(cfg: Config, calibrate_first: bool = False,
                     o.landmarks,
                     anatomical_side(o.side, mirrored=cfg.mirror),
                     o.side_score) for o in observed]
-                lock = hand_lock.update(observed, now)
-                if lock.just_locked:
-                    side_pt = {"right": "DIREITA",
-                               "left": "ESQUERDA"}.get(lock.side)
-                    print("Mão da mira travada"
-                          + (f": {side_pt}" if side_pt else "")
-                          + ". Outra mão só recarrega/pausa; "
-                            "tecla h troca.")
-                elif lock.just_reacquired:
-                    print("Mão da mira voltou: retomando da mesma mão.")
-                landmarks = lock.main.landmarks if lock.main else None
-                second = lock.other.landmarks if lock.other else None
+                landmarks2 = None
+                result2 = None
+                if two_players:
+                    result2 = two_lock.update(observed, now)
+                    for i in (0, 1):
+                        side_pt = {"right": "DIREITA",
+                                   "left": "ESQUERDA"}.get(
+                                       result2.sides[i])
+                        if result2.just_locked[i]:
+                            print(f"P{i + 1} travado"
+                                  + (f": mão {side_pt}" if side_pt
+                                     else "")
+                                  + ". Cada um no seu lado; tecla h "
+                                    "recalibra os dois.")
+                        elif result2.just_reacquired[i]:
+                            print(f"P{i + 1} voltou: retomando da "
+                                  "mesma mão.")
+                    main_obs = result2.hands[0]
+                    # A mão do P2 NÃO é a "outra mão" do P1: sem
+                    # recarga encostando/pausa 🙏 em 2P.
+                    second = None
+                    lock_state = result2.states[0]
+                    lock_side = result2.sides[0]
+                    landmarks2 = (result2.hands[1].landmarks
+                                  if result2.hands[1] else None)
+                else:
+                    lock = hand_lock.update(observed, now)
+                    if lock.just_locked:
+                        side_pt = {"right": "DIREITA",
+                                   "left": "ESQUERDA"}.get(lock.side)
+                        print("Mão da mira travada"
+                              + (f": {side_pt}" if side_pt else "")
+                              + ". Outra mão só recarrega/pausa; "
+                                "tecla h troca.")
+                    elif lock.just_reacquired:
+                        print("Mão da mira voltou: retomando da "
+                              "mesma mão.")
+                    main_obs = lock.main
+                    second = lock.other.landmarks if lock.other else None
+                    lock_state = lock.state
+                    lock_side = lock.side
+                landmarks = main_obs.landmarks if main_obs else None
                 state = "sem mão"
                 aim_screen = None
                 aim_cam = None      # ponto de mira no quadro da câmera
+                p2_aim_screen = None
+                p2_state = None
 
                 # --- Ajuda: mão aberta p/ cima 0,7s alterna ---
                 if help_menu.update(landmarks, now, second):
@@ -236,6 +306,45 @@ def run(cfg: Config, calibrate_first: bool = False,
                 else:
                     gestures.update(None, now)
 
+                # --- P2: mira desenhada + tiro por tecla ---
+                if two_players:
+                    if landmarks2:
+                        # Mesma calibração de cantos do P1 (mesma
+                        # câmera/TV) e mesmo OneEuro; só desenha na
+                        # preview — quem move o mouse é o P1.
+                        p2_cam = aim_point(landmarks2, cfg.aim_point)
+                        if not help_open and not calibrating_active:
+                            p2_aim_screen = smoother2.update(
+                                *calibration.map(*p2_cam), now)
+                        p2_icon = {"gun": "ARMA", "open": "ABERTA",
+                                   "fist": "PUNHO (mirando)",
+                                   "thumbs_up": "JOINHA",
+                                   "thumbs_down": "POLEGAR BAIXO",
+                                   "other": "mao"}[
+                                       hand_state(landmarks2)]
+                        p2_state = f"P2 {p2_icon}"
+                        if help_open:
+                            gestures2.update(None, now)
+                        elif not calibrating_active:
+                            for event in gestures2.update(
+                                    landmarks2, now, None):
+                                if not gesture_allowed(
+                                        cfg.inputs, event.value):
+                                    continue
+                                if event is GestureEvent.SHOOT and \
+                                        now - last_shot_t2 < \
+                                        cfg.gestures.shoot_cooldown_s:
+                                    continue
+                                _dispatch_p2(event, cfg, out)
+                                p2_state = f"P2 evento: {event.value}"
+                                if event is GestureEvent.SHOOT:
+                                    last_shot_t2 = now
+                    else:
+                        gestures2.update(None, now)
+                        smoother2.reset()
+                        p2_state = "P2 sem mão"
+                    state = f"{state} | {p2_state}"
+
                 # --- Mover a mira / estados de calibração ---
                 if color_calibrating:
                     state = ("calibrando cor: objeto no CENTRO + ESPAÇO "
@@ -295,14 +404,25 @@ def run(cfg: Config, calibrate_first: bool = False,
                             last_shot_t = now
 
                 banner = None
-                if lock.state == "waiting":
+                if two_players:
+                    banner = result2.banner()
+                    if banner:
+                        state = ("calibrando: um de cada vez, cada "
+                                 "um no seu lado")
+                    else:
+                        lost = [f"P{i + 1}" for i in (0, 1)
+                                if result2.states[i] == "lost"]
+                        if lost:
+                            banner = (" E ".join(lost)
+                                      + " SUMIU: ESPERANDO A MESMA MAO")
+                elif lock_state == "waiting":
                     want = {"right": "DIREITA",
                             "left": "ESQUERDA"}.get(hand_lock.preferred)
                     banner = ("LEVANTE A MAO " + (want or "DA MIRA")
                               + " E SEGURE")
                     state = ("esperando a mão da mira levantar "
                              "(outra mão não vale)")
-                elif lock.state == "lost":
+                elif lock_state == "lost":
                     banner = "MAO DA MIRA SUMIU: ESPERANDO A MESMA"
                     if not color_mode:
                         state = ("mão da mira sumiu: mira parada, "
@@ -315,11 +435,19 @@ def run(cfg: Config, calibrate_first: bool = False,
                               f"{state} | {focus_line}",
                               fps_ema, gestures.hold_progress(),
                               shot_flash=now - last_shot_t < 0.25,
+                              shot_age=now - last_shot_t,
                               color_tracker=color_tracker if color_mode
                               else None,
                               color_calibrating=color_calibrating,
                               other_landmarks=second,
-                              main_side=lock.side, banner=banner,
+                              main_side=lock_side, banner=banner,
+                              two_players=two_players,
+                              p2_landmarks=landmarks2,
+                              p2_aim_screen=p2_aim_screen,
+                              p2_side=(result2.sides[1]
+                                       if result2 else None),
+                              p2_shot_flash=now - last_shot_t2 < 0.25,
+                              p2_shot_age=now - last_shot_t2,
                               help_visible=help_open,
                               help_progress=help_menu.progress(),
                               big_state=_big_state(
@@ -340,6 +468,29 @@ def run(cfg: Config, calibrate_first: bool = False,
                     gestures.reset()
                     smoother.reset()
                     help_menu = HelpMenuToggle()
+                    if (cfg.players == 2) != two_players:
+                        # Trocou 1<->2 jogadores na configuração:
+                        # estado novo e calibração do zero (P1, P2).
+                        two_players = cfg.players == 2
+                        color_mode = (cfg.aim_mode == "color"
+                                      and not two_players)
+                        hand_lock = MainHandLock(cfg.main_hand)
+                        two_lock = (TwoPlayerHandLock(cfg.main_hand)
+                                    if two_players else None)
+                        gestures2 = (GestureMachine(
+                            replace(cfg.gestures,
+                                    context=gestures.context))
+                            if two_players else None)
+                        smoother2 = (AimSmoother(
+                            cfg.min_cutoff, cfg.beta, cfg.deadzone,
+                            cfg.predict_ms) if two_players else None)
+                        last_shot_t2 = -1e9
+                        print("Modo: "
+                              + ("2 jogadores — calibre P1, depois P2."
+                                 if two_players else "1 jogador."))
+                    elif gestures2 is not None:
+                        gestures2.reset()
+                        smoother2.reset()
                     last_frame_t = 0.0
                     print("De volta ao jogo. Fontes: " + "; ".join(
                         f"{a}={cfg.inputs.get(a).describe()}"
@@ -349,22 +500,36 @@ def run(cfg: Config, calibrate_first: bool = False,
                 elif key == ord("m"):
                     gestures.set_context(
                         "menu" if gestures.context == "game" else "game")
+                    if gestures2 is not None:
+                        gestures2.set_context(gestures.context)
                     print(f"Contexto: {gestures.context}")
                 elif key == ord("h"):
                     # Trocar a mão da mira: solta a trava e a próxima
                     # mão levantada (qualquer lado) vira a principal.
-                    hand_lock.recalibrate()
+                    # Em 2P recalibra os dois: P1, depois P2.
+                    if two_players:
+                        two_lock.recalibrate()
+                        gestures2.reset()
+                        smoother2.reset()
+                        print("Recalibrando os dois: P1 (esquerda) "
+                              "levanta a mão e segura; depois o P2 "
+                              "(direita).")
+                    else:
+                        hand_lock.recalibrate()
+                        print("Recalibrando a mão da mira: levante a "
+                              "mão que vai mirar e segure um instante.")
                     gestures.reset()
                     smoother.reset()
                     calib_was_fist = False
-                    print("Recalibrando a mão da mira: levante a mão "
-                          "que vai mirar e segure um instante.")
                 elif key == ord("c"):
                     calibrating, calibrating_active = [], True
                     color_calibrating = False
                     print("Calibração: aponte para cada canto da TV e "
                           "aperte ESPAÇO (ordem: sup. esq., sup. dir., "
                           "inf. dir., inf. esq.)")
+                elif key == ord("o") and two_players:
+                    print("2 jogadores: mira por objeto colorido é "
+                          "só p/ 1 jogador.")
                 elif key == ord("o"):
                     color_calibrating = not color_calibrating
                     if color_calibrating:
@@ -397,6 +562,10 @@ def run(cfg: Config, calibrate_first: bool = False,
                     out.key(cfg.start_key)
                 elif key == ord("5"):
                     out.key(cfg.coin_key)
+                elif two_players and key == ord("2"):
+                    out.key(cfg.p2_start_key)
+                elif two_players and key == ord("6"):
+                    out.key(cfg.p2_coin_key)
         finally:
             tracker.close()
             cv2.destroyAllWindows()
@@ -429,6 +598,26 @@ def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
         out.key(cfg.coin_key)
 
 
+def _dispatch_p2(event: GestureEvent, cfg: Config, out) -> None:
+    """Evento do P2: tudo por tecla configurável.
+
+    Não move o mouse nem clica: o cursor único é do P1. Emulador
+    com 2 guns de verdade exige um 2º dispositivo — aqui o P2 é
+    mira na preview + tecla (mapeie a tecla como gatilho do P2)."""
+    if event in (GestureEvent.SHOOT, GestureEvent.CLICK):
+        out.key(cfg.p2_shoot_key)
+    elif event is GestureEvent.RELOAD:
+        out.key(cfg.p2_reload_key)
+    elif event is GestureEvent.START:
+        out.key(cfg.p2_start_key)
+    elif event is GestureEvent.COIN:
+        out.key(cfg.p2_coin_key)
+    elif event is GestureEvent.PAUSE:
+        out.key(cfg.pause_key)
+    elif event is GestureEvent.BACK:
+        out.key(cfg.back_key)
+
+
 def _big_state(landmarks, context, just_shot, help_open):
     """Estado grande p/ aprendizado na preview (ou None)."""
     if help_open or not landmarks:
@@ -447,12 +636,37 @@ def _big_state(landmarks, context, just_shot, help_open):
     return None
 
 
+def _draw_spark(cv2, frame, cx: int, cy: int, color,
+                age_s: float | None) -> None:
+    """Faísca do tiro na mira: raios abrindo por ~0,3s."""
+    if age_s is None or age_s < 0 or age_s > 0.3:
+        return
+    import math
+    frac = age_s / 0.3
+    outer = int(12 + 40 * frac)
+    inner = max(4, int(outer * 0.35))
+    for i in range(8):
+        ang = i * math.pi / 4 + frac * 0.6
+        cv2.line(frame,
+                 (cx + int(inner * math.cos(ang)),
+                  cy + int(inner * math.sin(ang))),
+                 (cx + int(outer * math.cos(ang)),
+                  cy + int(outer * math.sin(ang))),
+                 color, 3)
+    cv2.circle(frame, (cx, cy), max(3, int(10 * (1 - frac))),
+               color, -1)
+
+
 def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
-                  progress=None, shot_flash=False, color_tracker=None,
+                  progress=None, shot_flash=False, shot_age=None,
+                  color_tracker=None,
                   color_calibrating=False, other_landmarks=None,
                   main_side=None, banner=None, help_visible=False,
                   help_progress=None, big_state=None,
-                  mouse_cb=None) -> None:
+                  mouse_cb=None, two_players=False,
+                  p2_landmarks=None, p2_aim_screen=None,
+                  p2_side=None, p2_shot_flash=False,
+                  p2_shot_age=None) -> None:
     h, w = frame.shape[:2]
     if color_tracker is not None and color_tracker.last_mask is not None:
         # Máscara da cor por cima (translúcida) + contorno do objeto.
@@ -492,13 +706,28 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 140, 255), 2)
     if landmarks:
         for x, y in landmarks:
-            cv2.circle(frame, (int(x * w), int(y * h)), 3, (0, 255, 0), -1)
+            cv2.circle(frame, (int(x * w), int(y * h)), 3,
+                       PLAYER_COLORS_BGR[0], -1)
         px, py = landmarks[9]
         side_pt = {"right": " DIREITA", "left": " ESQUERDA"}.get(
             main_side, "")
-        cv2.putText(frame, f"MAO DA MIRA{side_pt}",
+        cv2.putText(frame,
+                    f"{'P1 ' if two_players else ''}MAO DA MIRA{side_pt}",
                     (int(px * w) - 60, int(py * h) - 40),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                    PLAYER_COLORS_BGR[0], 2)
+    if p2_landmarks:
+        # Mão do P2 (ciano): mira dele, identidade travada.
+        for x, y in p2_landmarks:
+            cv2.circle(frame, (int(x * w), int(y * h)), 3,
+                       PLAYER_COLORS_BGR[1], -1)
+        px, py = p2_landmarks[9]
+        side_pt = {"right": " DIREITA", "left": " ESQUERDA"}.get(
+            p2_side, "")
+        cv2.putText(frame, f"P2 MAO DA MIRA{side_pt}",
+                    (int(px * w) - 60, int(py * h) - 40),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                    PLAYER_COLORS_BGR[1], 2)
     if banner:
         cv2.rectangle(frame, (0, h // 2 - 44), (w - 1, h // 2 + 16),
                       (0, 0, 0), -1)
@@ -508,6 +737,22 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
         cx, cy = int(aim_screen[0] * w), int(aim_screen[1] * h)
         cv2.drawMarker(frame, (cx, cy), (0, 0, 255),
                        cv2.MARKER_CROSS, 24, 2)
+        if two_players:
+            cv2.putText(frame, "P1", (cx + 16, cy - 12),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                        PLAYER_COLORS_BGR[0], 2)
+        _draw_spark(cv2, frame, cx, cy, (0, 0, 255), shot_age)
+    if p2_aim_screen:
+        # Mira do P2: só desenhada aqui (não move o mouse do P1).
+        cx, cy = int(p2_aim_screen[0] * w), int(p2_aim_screen[1] * h)
+        cv2.drawMarker(frame, (cx, cy), PLAYER_COLORS_BGR[1],
+                       cv2.MARKER_CROSS, 30, 3)
+        cv2.circle(frame, (cx, cy), 20, PLAYER_COLORS_BGR[1], 2)
+        cv2.putText(frame, "P2", (cx + 24, cy - 14),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                    PLAYER_COLORS_BGR[1], 2)
+        _draw_spark(cv2, frame, cx, cy, PLAYER_COLORS_BGR[1],
+                    p2_shot_age)
     if progress and landmarks:
         # Anel de gesto segurado (voltar/pausa).
         kind, frac = progress
@@ -522,8 +767,15 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
     if shot_flash:
         # Flash do recuo: confirma visualmente que o tiro saiu.
         cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (0, 0, 255), 6)
-        cv2.putText(frame, "ABRIU = TIRO!", (w // 2 - 190, 64),
+        cv2.putText(frame, "P1 ABRIU = TIRO!" if two_players
+                    else "ABRIU = TIRO!", (w // 2 - 190, 64),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 255), 4)
+    if p2_shot_flash:
+        cv2.rectangle(frame, (6, 6), (w - 7, h - 7),
+                      PLAYER_COLORS_BGR[1], 5)
+        cv2.putText(frame, "P2 ABRIU = TIRO!", (w // 2 - 190, 118),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.4,
+                    PLAYER_COLORS_BGR[1], 4)
     if help_progress is not None and landmarks:
         # Anel do gesto de ajuda (mão aberta alta segurada).
         cx, cy = int(landmarks[9][0] * w), int(landmarks[9][1] * h)
@@ -548,6 +800,12 @@ def _draw_preview(cv2, frame, landmarks, aim_screen, state, fps,
             "Teclas: q sai  s CONFIGURAR  m jogo/menu  h mao",
             "        c cantos  1 start  5 coin",
         ]
+        if two_players:
+            lines += [
+                "2 JOGADORES: P1 verde (mouse), P2 ciano (tecla)",
+                "Cada um no seu lado: cruzar pode trocar",
+                "h recalibra os dois (P1, depois P2)  2/6 P2",
+            ]
         pw = min(w - 40, 560)
         ph = 34 + 30 * len(lines)
         x0, y0 = (w - pw) // 2, max(36, (h - ph) // 2)

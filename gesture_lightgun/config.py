@@ -8,6 +8,7 @@ from pathlib import Path
 from .gestures import GestureConfig
 from .hand_lock import normalize_preferred
 from .input_bindings import InputBindings
+from .keys import normalize_key
 
 
 @dataclass
@@ -48,9 +49,32 @@ class Config:
     # Fontes de tiro/recarga/start/coin (v0.14): gesto/mouse/joystick.
     inputs: InputBindings = field(default_factory=InputBindings)
     show_setup: bool = True    # tela inicial "quem atira?" ao abrir
+    # 2 jogadores: cada um trava a sua mão (P1 esquerda da preview,
+    # P2 direita). P1 mira no mouse como sempre; P2 mira desenhada
+    # na preview e atira por tecla (p2_shoot_key) — emulador com
+    # 2 guns de verdade exige um 2º dispositivo, que este modo NÃO
+    # cria (ver README). Padrão 1 = comportamento de sempre.
+    players: int = 1
+    p2_shoot_key: str = "x"    # tiro/clique do P2
+    p2_reload_key: str = "z"   # recarga do P2 (--reload-mode down)
+    p2_start_key: str = "2"    # 👍 do P2
+    p2_coin_key: str = "6"     # 👎 do P2
 
     def __post_init__(self) -> None:
         self.main_hand = normalize_preferred(self.main_hand)
+        try:
+            self.players = int(self.players)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"players deve ser 1 ou 2 (recebido: {self.players!r})")
+        if self.players not in (1, 2):
+            raise ValueError(
+                f"players deve ser 1 ou 2 (recebido: {self.players!r})")
+        for field_name in ("back_key", "pause_key", "start_key",
+                           "coin_key", "p2_shoot_key", "p2_reload_key",
+                           "p2_start_key", "p2_coin_key"):
+            setattr(self, field_name, normalize_key(
+                getattr(self, field_name), field_name))
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":

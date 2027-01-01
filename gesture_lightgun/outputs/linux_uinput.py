@@ -11,15 +11,15 @@ com mensagem clara em vez de falhar calado.
 """
 from __future__ import annotations
 
+from ..keys import all_keys, linux_key_name
 from .base import Output
 
 ABS_MAX = 32767
 
-_KEY_NAMES = {
-    "1": "KEY_1", "2": "KEY_2", "5": "KEY_5", "6": "KEY_6",
-    "esc": "KEY_ESC", "p": "KEY_P", "enter": "KEY_ENTER",
-    "space": "KEY_SPACE",
-}
+# Teclado companheiro completo (letras/dígitos/f1-f12/esc/enter/
+# space): qualquer tecla configurada — inclusive o tiro do P2 no
+# modo 2 jogadores — já nasce declarada no dispositivo.
+_KEY_NAMES = {key: linux_key_name(key) for key in all_keys()}
 
 
 class LinuxUinputOutput(Output):

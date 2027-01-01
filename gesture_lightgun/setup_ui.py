@@ -25,6 +25,22 @@ STEPS = ("1  Escolha quem atira", "2  ▶ JOGAR abre a câmera",
          "3  Levante a mão e abra o RetroBat")
 
 
+def players_note_text(cfg) -> str:
+    """Aviso honesto do modo escolhido (1 ou 2 jogadores)."""
+    if getattr(cfg, "players", 1) == 2:
+        return ("2 jogadores: P1 (esquerda, verde) levanta a mão e "
+                "trava, depois o P2 (direita, ciano). Cada um no "
+                "seu lado — cruzar as mãos pode trocar os "
+                "jogadores. P1 mira no mouse como sempre; P2 mira "
+                "desenhada na preview e atira na tecla "
+                f"'{cfg.p2_shoot_key}' (configurável no "
+                "config/--p2-shoot-key). Emulador com 2 guns de "
+                "verdade exige um 2º dispositivo: este modo não "
+                "cria a 2ª gun. Recarga encostando a outra mão e "
+                "pausa 🙏 são só do 1 jogador.")
+    return "1 jogador: como sempre — a outra mão recarrega e pausa."
+
+
 def show_setup(cfg, returning: bool = False) -> bool:
     """True = jogar/voltar ao jogo; False = fechou sem jogar.
 
@@ -156,6 +172,34 @@ def show_setup(cfg, returning: bool = False) -> bool:
     _initial = ("mouse" if _shoot.mouse else
                 "gamepad" if _shoot.gamepad_button else "gesture")
     preset_cards[_initial].set_selected(True)
+
+    # Quantos jogadores? 1 = como sempre. 2 = cada um trava a sua
+    # mão (P1 esquerda/verde, P2 direita/ciano, um de cada vez);
+    # P1 mira no mouse, P2 mira na preview e atira por tecla —
+    # emulador com 2 guns exige 2º dispositivo, não fingimos um.
+    label(content, "Quantos jogadores?", size=16, bold=True).pack(
+        anchor="w", padx=32, pady=(12, 2))
+    players_frame = tk.Frame(content, bg=BG)
+    players_frame.pack(fill="x", padx=28, pady=8)
+    player_cards = {}
+    players_note = label(content, size=11, color=MUTED, text="",
+                         wraplength=820, justify="left")
+
+    def set_players(n):
+        cfg.players = n
+        for key, card in player_cards.items():
+            card.set_selected(key == n)
+        players_note.config(text=players_note_text(cfg))
+
+    for icon, title, desc, n in (
+            ("🎯", "1 jogador", "Padrão: mão mira, outra recarrega", 1),
+            ("🎯🎯", "2 jogadores", "P1 mouse · P2 preview + tecla", 2)):
+        card = preset_card(players_frame, icon, title, desc,
+                           lambda n=n: set_players(n))
+        card.pack(side="left", expand=True, fill="x", padx=4)
+        player_cards[n] = card
+    players_note.pack(anchor="w", padx=32, pady=(0, 4))
+    set_players(2 if getattr(cfg, "players", 1) == 2 else 1)
 
     label(content, "Ajuste fino por ação", size=16, bold=True).pack(
         anchor="w", padx=32, pady=(12, 2))

@@ -83,6 +83,31 @@ def build_parser() -> argparse.ArgumentParser:
                    help="sensibilidade do recuo: velocidade mínima do "
                         "flick pra cima, em telas/s (padrão 1.1; menor "
                         "= mais sensível)")
+    p.add_argument("--players", type=int, choices=[1, 2],
+                   help="1 jogador (padrão, como sempre) ou 2: cada "
+                        "um trava a sua mão (P1 esquerda da preview, "
+                        "P2 direita; calibre um de cada vez). P1 mira "
+                        "no mouse como sempre; P2 mira desenhada na "
+                        "preview e atira por tecla (--p2-shoot-key). "
+                        "ATENÇÃO honesta: emulador com 2 guns de "
+                        "verdade exige um 2º dispositivo — este modo "
+                        "NÃO cria a 2ª gun, a mira do P2 não entra "
+                        "no jogo como gun separada")
+    p.add_argument("--p2-shoot-key",
+                   help="tecla do tiro do P2 no modo 2 jogadores "
+                        "(padrão x; letra/dígito, f1-f12, esc, "
+                        "enter, space). Mapeie no emulador como o "
+                        "gatilho/botão do jogador 2")
+    p.add_argument("--p2-reload-key",
+                   help="tecla da recarga do P2 (padrão z; a recarga "
+                        "por gesto em 2P é --reload-mode down, mão "
+                        "aberta descendo — encostar a outra mão é "
+                        "só do 1P, a câmera lê 2 mãos no total)")
+    p.add_argument("--p2-start-key",
+                   help="tecla do Start do P2, joinha 👍 (padrão 2)")
+    p.add_argument("--p2-coin-key",
+                   help="tecla do Coin do P2, polegar p/ baixo 👎 "
+                        "(padrão 6)")
     return p
 
 
@@ -141,6 +166,19 @@ def main(argv: list[str] | None = None) -> int:
         cfg.color_min_area = args.color_min_area
     if args.calibrate_color:
         cfg.aim_mode = "color"
+    if args.players is not None:
+        cfg.players = args.players
+    for attr, value in (("p2_shoot_key", args.p2_shoot_key),
+                        ("p2_reload_key", args.p2_reload_key),
+                        ("p2_start_key", args.p2_start_key),
+                        ("p2_coin_key", args.p2_coin_key)):
+        if value is not None:
+            setattr(cfg, attr, value)
+    try:
+        cfg.__post_init__()  # revalida players/teclas vindos da CLI
+    except ValueError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 2
 
     from .app import run
     try:

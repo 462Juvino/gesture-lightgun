@@ -20,6 +20,12 @@ Padrão novo dos jogos de câmera do Rafael (Pato na Mira, v0.5):
   reload_mode "down" = mão aberta descendo rápido; "off" desliga.
 - 👍 joinha segurado 0,5s = START (1) · 👎 polegar p/ baixo
   segurado 0,5s = COIN (5), uma vez por gesto.
+- Histerese abrir/fechar: abrir = 3+ dedos estendidos, punho = 0;
+  1-2 dedos é zona morta (nem mira armada, nem tiro). Tremida da
+  leitura entre aberta e meio-aberta não repete o tiro, e fechar
+  pela metade não rearma: só punho fechado de verdade rearma.
+  Limiares em GestureConfig (open_min_fingers/fist_max_fingers),
+  sempre com folga entre eles.
 
 Contexto menu/jogo é explícito (tecla M na preview / --context):
 o mesmo fechar/abrir não pode ser clique e tiro ao mesmo tempo.
@@ -258,6 +264,20 @@ class GestureConfig:
     reload_max_dist: float = 0.22  # outra mão perto do punho = recarga
     reload_rearm_dist: float = 0.32  # afastar além disso rearma
     reload_touch_s: float = 0.08  # toque breve, sem segurar
+    # Histerese abrir/fechar (dedos estendidos de 4): aberta a
+    # partir de open_min_fingers, punho até fist_max_fingers; entre
+    # os dois é zona morta. A folga é obrigatória (sem ela, leitura
+    # tremendo no limiar atiraria/rearmaria sem parar).
+    open_min_fingers: int = 3
+    fist_max_fingers: int = 0
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.fist_max_fingers < self.open_min_fingers <= 4:
+            raise ValueError(
+                "histerese: precisa 0 <= fist_max_fingers < "
+                "open_min_fingers <= 4 (recebido: "
+                f"fist_max_fingers={self.fist_max_fingers}, "
+                f"open_min_fingers={self.open_min_fingers})")
 
 
 @dataclass
@@ -289,6 +309,16 @@ class GestureMachine:
     @property
     def context(self) -> str:
         return self.cfg.context
+
+    def _is_open(self, lm: list[Point]) -> bool:
+        """Aberta pelos limiares da histerese (padrão: 3+ dedos)."""
+        return sum(fingers_state(lm).values()) \
+            >= self.cfg.open_min_fingers
+
+    def _is_fist(self, lm: list[Point]) -> bool:
+        """Punho pelos limiares da histerese (padrão: 0 dedos)."""
+        return sum(fingers_state(lm).values()) \
+            <= self.cfg.fist_max_fingers
 
     def set_context(self, context: str) -> None:
         if context not in ("game", "menu"):
@@ -327,8 +357,8 @@ class GestureMachine:
         # --- Pausa deliberada: duas mãos juntas no peito, segurada ---
         if lm is not None and second_hand is not None:
             p1, p2 = lm[MIDDLE_MCP], second_hand[MIDDLE_MCP]
-            just_shot = self._was_fist and is_open_hand(lm)
-            together = (not just_shot and is_open_hand(lm) and is_open_hand(second_hand)
+            just_shot = self._was_fist and self._is_open(lm)
+            together = (not just_shot and self._is_open(lm) and self._is_open(second_hand)
                         and _dist(p1, p2) <= self.cfg.pause_max_dist
                         and p1[1] >= self.cfg.pause_min_y
                         and p2[1] >= self.cfg.pause_min_y)
@@ -346,7 +376,7 @@ class GestureMachine:
 
         # --- Recarga: outra mão encosta no punho que mira (toque breve) ---
         if (self.cfg.context == "game" and self.cfg.reload_mode == "hands"
-                and lm is not None and is_fist(lm)):
+                and lm is not None and self._is_fist(lm)):
             if second_hand is None:
                 self._reload_armed = True
                 self._reload_since = None
@@ -383,8 +413,8 @@ class GestureMachine:
             return events
 
         gun = is_gun_hand(lm)
-        fist = is_fist(lm)
-        open_hand = is_open_hand(lm)
+        fist = self._is_fist(lm)
+        open_hand = self._is_open(lm)
         palm = lm[MIDDLE_MCP]
         speed = None
         index_vy = None
@@ -462,7 +492,14 @@ class GestureMachine:
                 self._open_since = t
         else:
             self._open_since = None
-        self._was_fist = fist
+        # Histerese com memória: punho/aberta definidos mudam o
+        # estado; a zona morta (1-2 dedos) PRESERVA o anterior.
+        # Abrir devagar (punho -> 2 dedos -> aberta) atira, e
+        # tremida aberta -> 2 dedos -> aberta não repete o tiro.
+        if fist:
+            self._was_fist = True
+        elif open_hand:
+            self._was_fist = False
         self._prev_palm, self._prev_t = palm, t
         self._prev_index, self._prev_gun = lm[INDEX_TIP], gun
 

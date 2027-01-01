@@ -12,6 +12,7 @@ import ctypes
 import time
 from ctypes import wintypes
 
+from ..keys import windows_vk
 from .base import Output
 
 INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
@@ -24,8 +25,8 @@ _BUTTON_FLAGS = {
     ("middle", True): 0x0020, ("middle", False): 0x0040,
 }
 KEYEVENTF_KEYUP = 0x0002
-_VK = {"1": 0x31, "2": 0x32, "5": 0x35, "6": 0x36, "esc": 0x1B,
-       "p": 0x50, "enter": 0x0D, "space": 0x20}
+# Tecla -> VK em keys.py: letra/dígito/f1-f12/esc/enter/space,
+# inclusive o tiro configurável do P2 (modo 2 jogadores).
 
 
 class _MouseInput(ctypes.Structure):
@@ -97,7 +98,7 @@ class WindowsSendInputOutput(Output):
         self._emit(inp)
 
     def key(self, key: str) -> None:
-        vk = _VK[key.lower()]
+        vk = windows_vk(key)
         for flags in (0, KEYEVENTF_KEYUP):
             inp = _Input(INPUT_KEYBOARD, _InputUnion(ki=_KeyboardInput(
                 vk, 0, flags, 0, None)))

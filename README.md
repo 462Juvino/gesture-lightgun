@@ -142,6 +142,41 @@ subirem juntas na mesma altura, ele espera uma se destacar. Para
 **trocar na hora**, aperte **h** na janela de preview e levante a
 outra mão — recalibra sem fechar o programa.
 
+### 🎯🎯 2 jogadores (`--players 2`)
+
+Na tela inicial ("Quantos jogadores?"), no config (`"players": 2`) ou
+na CLI (`--players 2`). O padrão continua **1 jogador**, igual a
+sempre. Em 2 jogadores, a calibração é **em sequência, um de cada
+vez**:
+
+1. **P1** (lado **esquerdo** da preview, mão **verde**) levanta a mão
+   e segura um instante — trava. `--main-hand` fixa a mão do P1.
+2. **P2** (lado **direito**, mão **ciano**) faz o mesmo — trava.
+3. Jogando: cada um mira com a sua mão travada (✊ mira, ✋ abriu
+   atira, com faísca na mira da preview). **Cada um no seu lado**:
+   a identidade é lado da mão + continuidade do movimento — cruzar
+   as mãos devagar, ou uma sumir atrás da outra, **pode trocar os
+   jogadores** (principalmente se os dois jogam com a mesma mão,
+   ex.: os dois com a direita). Tecla **h** recalibra os dois.
+
+> **Limite honesto — leia antes de esperar 2 guns:** o **P1 mira no
+> mouse** como sempre. O **P2 mira desenhada na preview** (mira ciano)
+> e **atira por tecla** configurável (`--p2-shoot-key`, padrão `x`;
+> recarga `z`, Start `2`, Coin `6` — mapeie no emulador como os
+> botões do jogador 2). Emulador com **2 guns de verdade exige um 2º
+> dispositivo** (segundo mouse absoluto/HID): **este modo não cria a
+> 2ª gun**, então a mira do P2 não entra no jogo como gun separada.
+> Serve p/ jogos que aceitam P2 por teclado e p/ treinar/testar a
+> identidade das duas mãos; 2 guns reais continuam no roadmap
+> (uinput ×2 no Linux, HID virtual no Windows).
+
+A câmera lê **2 mãos no total**: em 2P cada jogador usa **uma** mão,
+então recarga encostando a outra mão no punho e pausa 🙏 são **só do
+1P** (em 2P, recarga por gesto é `--reload-mode down`, mão aberta
+descendo; mouse/joystick da tela inicial continuam valendo p/ o P1).
+Mira por objeto colorido também é só 1P. A calibração de cantos é a
+mesma p/ os dois (mesma câmera/TV).
+
 ### 🎨 Mira por objeto colorido (v0.4)
 
 Segurar um objeto de cor viva na mão — controle da TV, brinquedo,
@@ -228,6 +263,8 @@ python -m gesture_lightgun --config config.json
 python -m gesture_lightgun --color verde        # mira pelo objeto
 python -m gesture_lightgun --calibrate-color    # amostrar a cor real
 python -m gesture_lightgun --main-hand direita  # mão da mira fixa
+python -m gesture_lightgun --players 2          # 2 jogadores (P2 preview+tecla)
+python -m gesture_lightgun --players 2 --p2-shoot-key k  # tecla do tiro do P2
 ```
 
 Ao abrir, levante a mão da mira e segure um instante p/ travar (ver
@@ -255,11 +292,13 @@ erro é de centímetros.
 | Arcade PC (TeknoParrot, Windows) | RawInput absoluto | exige HID real* |
 | Wii shooters (Dolphin emulado) | Ponteiro = cursor absoluto | 1 mira por cursor |
 
-\* Multi-jogador de verdade exige um dispositivo separado por jogador. Nesta
-v0.1 somos **1 jogador**: no Linux via uinput (já é um dispositivo de
-verdade, o caminho para multi está aberto) e no Windows via SendInput
-(cursor único, sem identidade RawInput — TeknoParrot/DemulShooter multi
-não enxergam). Detalhes em [docs/batocera.md](docs/batocera.md) e
+\* Multi-jogador de verdade exige um dispositivo separado por jogador. O
+modo `--players 2` trava as duas mãos (P1 mouse, P2 preview + tecla),
+mas **não** cria esse 2º dispositivo: como gun, continuamos **1
+jogador** — no Linux via uinput (já é um dispositivo de verdade, o
+caminho para multi está aberto) e no Windows via SendInput (cursor
+único, sem identidade RawInput — TeknoParrot/DemulShooter multi não
+enxergam). Detalhes em [docs/batocera.md](docs/batocera.md) e
 [docs/retrobat.md](docs/retrobat.md).
 
 ## Limites honestos
@@ -284,10 +323,13 @@ python -m unittest discover -s tests -v   # ou: pytest
 ```
 
 Cobrem suavização, calibração, a máquina de gestos com landmarks
-sintéticos, a trava da mão principal (cruzar as mãos, mão da mira
-sumir, outra mão colada na mira, recalibrar/trocar) e a mira por
-objeto colorido com frames sintéticos (sem câmera). Câmera real, Batocera e RetroBat reais ainda
-precisam de teste no hardware — relatos são bem-vindos nas issues.
+sintéticos (incl. histerese abrir/fechar), a trava da mão principal
+(cruzar as mãos, mão da mira sumir, outra mão colada na mira,
+recalibrar/trocar), o modo 2 jogadores (calibração P1→P2, identidade
+cruzando com lados iguais/diferentes, uma mão nunca é dos dois) e a
+mira por objeto colorido com frames sintéticos (sem câmera). Câmera
+real com duas pessoas, Batocera e RetroBat reais ainda precisam de
+teste no hardware — relatos são bem-vindos nas issues.
 
 ## Roadmap
 
@@ -331,8 +373,10 @@ precisam de teste no hardware — relatos são bem-vindos nas issues.
    ⚙ CONFIGURAR na preview / tecla S reabre a tela com a mira
    pausada; ▶ VOLTAR AO JOGO salva e retoma.
 2. Reload offscreen opcional e mira por dois objetos (2 jogadores).
-3. Dois jogadores no Linux (uinput ×2, identidade por posição na câmera)
-   e pedido de inclusão na lista de lightguns do Batocera.
+   (Feito: `--players 2` com as duas mãos travadas — P1 mouse, P2
+   preview + tecla; **não** é a 2ª gun.)
+3. Dois jogadores de verdade no Linux (uinput ×2, um dispositivo por
+   jogador) e pedido de inclusão na lista de lightguns do Batocera.
 4. Servidor DSU (movimento/giroscópio de gestos para Wii/Switch/3DS).
 5. Windows multi-jogador com HID virtual de verdade + lista do RetroBat.
 6. Agente de rede (câmera no celular/TV, emulador em outro PC).
