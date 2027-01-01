@@ -23,6 +23,15 @@ tecla S reabre a tela de configuração sem fechar o programa —
 mira e gestos pausam enquanto ela está aberta; salvar
 (▶ VOLTAR AO JOGO) aplica as fontes novas e retoma o jogo.
 
+📱 Celular pistola (aim_mode="phone", phone_gun.py, v0.19): sem
+câmera. O programa abre no navegador a página host local com
+QR/código da sala; o celular abre controle-celular.html?sala=...,
+conecta via PeerJS/WebRTC (grátis, sem Firebase) e o giroscópio
+vira mouse absoluto, toque atira, botão recarrega. Preview vira
+painel de estado (sala/conexão/mira); q sai, s configura (trocar
+pra mão/celular sem fechar), n gera sala nova, c recalibra o
+centro. Mouse/joystick continuam valendo como fontes extras.
+
 2 jogadores (players=2, players.py): calibração em sequência —
 P1 (esquerda da preview, verde) levanta a mão e trava, depois P2
 (direita, ciano). P1 mira no mouse como sempre; P2 mira desenhada
@@ -90,14 +99,29 @@ def point_in_config_button(x: int, y: int, w: int, h: int) -> bool:
 def run(cfg: Config, calibrate_first: bool = False,
         calibrate_color_first: bool = False,
         setup: bool | None = None) -> int:
-    import cv2
-
-    # Tela inicial "quem atira?" (v0.14) antes da preview.
+    # Tela inicial "como mira / quem atira?" (v0.14/v0.19).
     if cfg.show_setup if setup is None else setup:
         from .setup_ui import show_setup
         if not show_setup(cfg):
             print("Fechado na tela inicial, sem jogar.")
             return 0
+    # Trocar mão <-> celular na configuração (⚙/S) sem fechar o
+    # programa: o laço escolhido devolve "switch" e o outro assume.
+    while True:
+        if cfg.aim_mode == "phone":
+            result = _run_phone(cfg)
+        else:
+            result = _run_camera(cfg, calibrate_first,
+                                 calibrate_color_first)
+            calibrate_first = calibrate_color_first = False
+        if result != "switch":
+            return result
+
+
+def _run_camera(cfg: Config, calibrate_first: bool = False,
+                calibrate_color_first: bool = False):
+    import cv2
+
     ext_inputs = ExternalInputs()
     edge = EdgeDetector(cfg.inputs)
     print("Fontes: " + "; ".join(
@@ -464,6 +488,10 @@ def run(cfg: Config, calibrate_first: bool = False,
                     print("Configurando (mira pausada)...")
                     from .setup_ui import show_setup
                     show_setup(cfg, returning=True)
+                    if cfg.aim_mode == "phone":
+                        print("Modo: 📱 celular pistola (sem "
+                              "câmera) — abrindo a sala com QR...")
+                        return "switch"
                     edge = EdgeDetector(cfg.inputs)
                     gestures.reset()
                     smoother.reset()
@@ -569,20 +597,210 @@ def run(cfg: Config, calibrate_first: bool = False,
         finally:
             tracker.close()
             cv2.destroyAllWindows()
+            _draw_preview._placed = False
     return 0
+
+
+def _run_phone(cfg: Config):
+    """📱 Celular pistola: sala/QR no navegador, giroscópio mira.
+
+    Sem câmera/MediaPipe. Devolve 0 ao sair ou "switch" se a
+    configuração (⚙/S) trocar pra mão/objeto."""
+    import webbrowser
+
+    import cv2
+    import numpy as np
+
+    from .phone_gun import PhoneGunServer, PhoneGunSession
+
+    ext_inputs = ExternalInputs()
+    edge = EdgeDetector(cfg.inputs)
+
+    def new_session():
+        return PhoneGunSession(
+            range_deg=cfg.phone_range_deg,
+            invert_x=cfg.phone_invert_x,
+            invert_y=cfg.phone_invert_y,
+            shoot_cooldown_s=cfg.gestures.shoot_cooldown_s,
+            start_key=cfg.start_key, coin_key=cfg.coin_key,
+            smoother=AimSmoother(cfg.min_cutoff, cfg.beta,
+                                 cfg.deadzone, predict_ms=0.0))
+
+    server = PhoneGunServer(cfg.phone_url)
+    session = new_session()
+    setup_click = {"open": False, "size": (640, 480)}
+
+    def _on_preview_mouse(event, x, y, _flags, _param):
+        if event == cv2.EVENT_LBUTTONDOWN and \
+                point_in_config_button(x, y, *setup_click["size"]):
+            setup_click["open"] = True
+
+    def open_room():
+        host_url = server.start()
+        print(f"📱 Celular pistola | sala {server.room} | "
+              f"celular: {server.phone_url}")
+        print(f"Página host (QR) em {host_url} — escaneie com o "
+              "celular, ative o sensor, aponte pro meio da TV e "
+              "calibre o centro. Não feche a página do QR "
+              "enquanto joga; depois clique na janela do JOGO.")
+        try:
+            if not webbrowser.open(host_url):
+                print("Não consegui abrir o navegador sozinho: "
+                      f"abra {host_url} no PC pra ver o QR.")
+        except Exception:
+            print("Não consegui abrir o navegador sozinho: "
+                  f"abra {host_url} no PC pra ver o QR.")
+
+    open_room()
+    try:
+        with create_output(cfg.output) as out:
+            print(f"Mão na Mira v{__version__} | Saída: {out.name} | "
+                  "mira: 📱 celular pistola | q sai, s configura, "
+                  "n sala nova, c recalibra centro, 1 start, 5 coin")
+            while True:
+                now = time.monotonic()
+                for event in server.drain():
+                    if event["type"] == "shoot":
+                        _warn_shot_focus(out)
+                    before = session.status
+                    session.handle(event, out, now)
+                    if session.status != before and \
+                            event["type"] != "aim":
+                        print("📱 " + session.status)
+                # Mouse/joystick continuam valendo como fontes
+                # extras (clique físico passa direto pro jogo).
+                for action in edge.update(
+                        ext_inputs.gamepad_pressed(),
+                        ext_inputs.mouse_pressed()):
+                    _dispatch(GestureEvent(action), cfg, out)
+                status = session.status
+                if session.connected and session.last_aim_at and \
+                        now - session.last_aim_at > 2.5:
+                    status = ("sem sinal do giroscópio: confira o "
+                              "celular (tela ligada, página aberta)")
+                canvas = np.full((480, 640, 3), (38, 24, 14),
+                                 dtype=np.uint8)
+                _draw_phone_preview(
+                    cv2, canvas, room=server.room,
+                    connected=session.connected, status=status,
+                    aim=session.aim,
+                    shot_flash=now - session.last_shot_at < 0.25,
+                    mouse_cb=_on_preview_mouse)
+                key = cv2.waitKey(8) & 0xFF
+                if key == ord("s") or setup_click["open"]:
+                    setup_click["open"] = False
+                    print("Configurando (mira pausada)...")
+                    from .setup_ui import show_setup
+                    show_setup(cfg, returning=True)
+                    if cfg.aim_mode != "phone":
+                        print("Modo: mão na câmera.")
+                        return "switch"
+                    edge = EdgeDetector(cfg.inputs)
+                    was_connected = session.connected
+                    session = new_session()
+                    session.connected = was_connected
+                    session.host_ready = True
+                    print("De volta ao celular pistola. Sala "
+                          f"{server.room} continua aberta.")
+                elif key == ord("q"):
+                    break
+                elif key == ord("n"):
+                    server.stop()
+                    server = PhoneGunServer(cfg.phone_url)
+                    session = new_session()
+                    open_room()
+                elif key == ord("c"):
+                    session.calibrate()
+                    print("📱 " + session.status)
+                elif key == ord("1"):
+                    out.key(cfg.start_key)
+                elif key == ord("5"):
+                    out.key(cfg.coin_key)
+    finally:
+        server.stop()
+        cv2.destroyAllWindows()
+        _draw_preview._placed = False
+    return 0
+
+
+def _draw_phone_preview(cv2, frame, room, connected, status, aim,
+                        shot_flash=False, mouse_cb=None) -> None:
+    """Painel do celular pistola (sem câmera): sala, estado, mira."""
+    h, w = frame.shape[:2]
+    cv2.putText(frame, "CELULAR PISTOLA", (24, 44),
+                cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    cv2.putText(frame, f"sala {room}", (24, 84),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (62, 210, 255), 2)
+    cor = (80, 220, 80) if connected else (0, 200, 255)
+    cv2.circle(frame, (w - 150, 36), 10, cor, -1)
+    cv2.putText(frame, "conectado" if connected else "aguardando",
+                (w - 132, 44), cv2.FONT_HERSHEY_SIMPLEX, 0.7, cor, 2)
+    # Área da mira: retângulo da tela + cruz onde o celular aponta.
+    x0, y0, x1, y1 = 70, 110, w - 70, h - 130
+    cv2.rectangle(frame, (x0, y0), (x1, y1), (120, 120, 120), 2)
+    cv2.drawMarker(frame, ((x0 + x1) // 2, (y0 + y1) // 2),
+                   (90, 90, 90), cv2.MARKER_CROSS, 18, 1)
+    if aim is not None:
+        cx = int(x0 + aim[0] * (x1 - x0))
+        cy = int(y0 + aim[1] * (y1 - y0))
+        cv2.drawMarker(frame, (cx, cy), (0, 0, 255),
+                       cv2.MARKER_CROSS, 34, 3)
+        cv2.circle(frame, (cx, cy), 22, (0, 0, 255), 2)
+    if shot_flash:
+        cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (0, 0, 255), 6)
+        cv2.putText(frame, "TIRO!", (w // 2 - 60, 84),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
+    # Estado em até 2 linhas curtas (preview pequena no canto).
+    words, lines, line = status.split(), [], ""
+    for word in words:
+        if len(line) + len(word) + 1 > 52 and line:
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    if line:
+        lines.append(line)
+    for i, text in enumerate(lines[:2]):
+        cv2.putText(frame, text, (24, h - 96 + 26 * i),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.62,
+                    (255, 255, 255), 2)
+    cv2.rectangle(frame, (0, h - 40), (w - 1, h - 1), (0, 0, 0), -1)
+    cv2.putText(frame,
+                "q sai  s CONFIGURAR  n sala nova  c centro  "
+                "1 start  5 coin",
+                (10, h - 13), cv2.FONT_HERSHEY_SIMPLEX, 0.58,
+                (0, 255, 255), 2)
+    bx0, by0, bx1, by1 = config_button_rect(w, h)
+    cv2.rectangle(frame, (bx0, by0), (bx1, by1), (32, 24, 16), -1)
+    cv2.rectangle(frame, (bx0, by0), (bx1, by1), (0, 200, 255), 2)
+    cv2.putText(frame, "CONFIGURAR (tecla S)", (bx0 + 14, by1 - 14),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 200, 255), 2)
+    if not getattr(_draw_preview, "_placed", False):
+        cv2.namedWindow(PREVIEW_TITLE, cv2.WINDOW_NORMAL)
+        cv2.resizeWindow(PREVIEW_TITLE, 480, 360)
+        cv2.moveWindow(PREVIEW_TITLE, 0, 0)
+        if mouse_cb is not None:
+            cv2.setMouseCallback(PREVIEW_TITLE, mouse_cb)
+        _draw_preview._placed = True
+    cv2.imshow(PREVIEW_TITLE, frame)
+
+
+def _warn_shot_focus(out) -> None:
+    """Avisa se o tiro vai cair na preview/console, não no jogo."""
+    title = foreground_title()
+    if classify_focus(title) == "preview":
+        print("TIRO foi p/ preview/console em foco "
+              f"({title!r}): clique na janela do JOGO e atire "
+              "de novo. Preview pequena no canto nao rouba mais.")
+    elif getattr(out, "last_error", None):
+        print(f"SendInput recusado (erro {out.last_error}): se o "
+              "jogo roda como administrador, abra o Mao na Mira "
+              "como administrador tambem.")
 
 
 def _dispatch(event: GestureEvent, cfg: Config, out) -> None:
     if event is GestureEvent.SHOOT:
-        title = foreground_title()
-        if classify_focus(title) == "preview":
-            print("TIRO foi p/ preview/console em foco "
-                  f"({title!r}): clique na janela do JOGO e atire "
-                  "de novo. Preview pequena no canto nao rouba mais.")
-        elif getattr(out, "last_error", None):
-            print(f"SendInput recusado (erro {out.last_error}): se o "
-                  "jogo roda como administrador, abra o Mao na Mira "
-                  "como administrador tambem.")
+        _warn_shot_focus(out)
         out.click("left")
     elif event is GestureEvent.RELOAD:
         out.click("right")

@@ -18,7 +18,9 @@ class Config:
     height: int = 480
     fps: int = 60
     mirror: bool = True            # espelhar = apontar natural (selfie)
-    aim_mode: str = "hand"         # "hand" (mão) ou "color" (objeto colorido)
+    aim_mode: str = "hand"         # "hand" (mão), "color" (objeto
+                                   # colorido) ou "phone" (📱 celular
+                                   # pistola, giroscópio via PeerJS)
     aim_point: str = "palm"        # centro da palma 1:1 (padrão v0.5)
     # Mão principal travada (v0.7): auto = levante a mão da mira na
     # abertura; right/direita ou left/esquerda = só aquela trava.
@@ -32,6 +34,15 @@ class Config:
     color_hold_s: float = 0.25      # segurar a mira se o objeto sumir
     color_hsv: list | None = None   # [h,s,v] amostrado (--calibrate-color);
                                     # quando presente, manda no preset
+    # 📱 Celular pistola (aim_mode="phone", phone_gun.py): página
+    # do celular (QR aponta pra cá + ?sala=CODIGO) e sensibilidade
+    # do giroscópio. A sala é nova a cada abertura, nunca salva.
+    phone_url: str = ("https://462juvino.github.io/"
+                      "controle-celular.html")
+    phone_range_deg: float = 50.0  # graus p/ atravessar a tela;
+                                   # menor = mira mais sensível
+    phone_invert_x: bool = False   # só se o teste real inverter
+    phone_invert_y: bool = False
     config_file: str = "config.json"  # onde salvar a cor calibrada
     output: str = "auto"           # auto | dry-run | linux | windows
     calibration_file: str = "calibration.json"
@@ -62,6 +73,22 @@ class Config:
 
     def __post_init__(self) -> None:
         self.main_hand = normalize_preferred(self.main_hand)
+        if self.aim_mode not in ("hand", "color", "phone"):
+            raise ValueError(
+                "aim_mode deve ser hand, color ou phone "
+                f"(recebido: {self.aim_mode!r})")
+        try:
+            self.phone_range_deg = float(self.phone_range_deg)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "phone_range_deg deve ser número de graus "
+                f"(recebido: {self.phone_range_deg!r})")
+        if not (5.0 <= self.phone_range_deg <= 180.0):
+            raise ValueError(
+                "phone_range_deg fora do razoável (5 a 180 graus; "
+                f"recebido: {self.phone_range_deg!r})")
+        if self.aim_mode == "phone":
+            self.players = 1   # celular pistola é 1 jogador
         try:
             self.players = int(self.players)
         except (TypeError, ValueError):

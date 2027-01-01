@@ -1,9 +1,10 @@
 """Tela inicial/configuração (v0.18, visual profissional em canvas): quem atira?
 
-Fluxo em 3 passos na tela: 1 escolha quem atira (presets ou por
-ação gesto/mouse/joystick) → 2 ▶ JOGAR abre a câmera → 3 levante
-a mão da mira e abra o RetroBat/Batocera. Botões grandes, ícone
-de mira, sem console. O ▶ JOGAR mora num rodapé fixo, sempre
+Fluxo em 3 passos na tela: 1 escolha como mira (✋ mão na câmera
+ou 📱 celular pistola) e quem atira (presets ou por ação
+gesto/mouse/joystick) → 2 ▶ JOGAR → 3 levante a mão da mira ou
+escaneie o QR do celular e abra o RetroBat/Batocera. Botões
+grandes, ícone de mira, sem console. O ▶ JOGAR mora num rodapé fixo, sempre
 visível mesmo com a janela não maximizada/tela pequena: o
 conteúdo rola, o rodapé não. Reabre no meio do jogo (v0.17,
 returning=True: botão ⚙/tecla S na preview) sem fechar o programa:
@@ -21,12 +22,30 @@ from .ui_theme import (ACCENT, ACCENT_DARK, BG, CYAN, MUTED, PANEL,
                        TEXT, button, draw_crosshair, font, label,
                        panel, preset_card, rounded_card, style_window)
 
-STEPS = ("1  Escolha quem atira", "2  ▶ JOGAR abre a câmera",
-         "3  Levante a mão e abra o RetroBat")
+STEPS = ("1  Como mira / quem atira", "2  ▶ JOGAR",
+         "3  Mão na câmera ou QR")
+
+
+def aim_note_text(cfg) -> str:
+    """Aviso honesto de como a mira funciona no modo escolhido."""
+    if getattr(cfg, "aim_mode", "hand") == "phone":
+        return ("📱 Celular pistola: sem câmera. Ao clicar ▶ JOGAR, "
+                "o navegador abre uma página com QR/código da sala; "
+                "escaneie com o celular, ative o sensor, aponte pro "
+                "meio da TV e calibre o centro. Mexer o celular "
+                "mira (mouse absoluto), tocar atira e o botão azul "
+                "recarrega. Funciona na mesma rede ou pela internet "
+                "(PeerJS/WebRTC grátis); não feche a página do QR "
+                "enquanto joga. É 1 jogador.")
+    return ("✋ Mão na câmera: como sempre — punho mira, abriu "
+            "atira (objeto colorido continua valendo se foi "
+            "escolhido no config/CLI).")
 
 
 def players_note_text(cfg) -> str:
     """Aviso honesto do modo escolhido (1 ou 2 jogadores)."""
+    if getattr(cfg, "aim_mode", "hand") == "phone":
+        return "📱 Celular pistola é 1 jogador (o celular é a gun)."
     if getattr(cfg, "players", 1) == 2:
         return ("2 jogadores: P1 (esquerda, verde) levanta a mão e "
                 "trava, depois o P2 (direita, ciano). Cada um no "
@@ -155,6 +174,39 @@ def show_setup(cfg, returning: bool = False) -> bool:
             card.set_selected(key == name)
         refresh()
 
+    # Como você mira? ✋ mão na câmera (padrão de sempre) ou
+    # 📱 celular pistola (giroscópio via PeerJS, sem câmera).
+    # Escolher celular força 1 jogador; voltar pra mão preserva
+    # objeto colorido se ele estava ligado pelo config/CLI.
+    label(content, "Como você mira?", size=16, bold=True).pack(
+        anchor="w", padx=32, pady=(10, 2))
+    aim_frame = tk.Frame(content, bg=BG)
+    aim_frame.pack(fill="x", padx=28, pady=8)
+    aim_cards = {}
+    aim_note = label(content, size=11, color=MUTED, text="",
+                     wraplength=820, justify="left")
+
+    def set_aim(mode):
+        if mode == "phone":
+            cfg.aim_mode = "phone"
+            set_players(1)
+        elif cfg.aim_mode == "phone":
+            cfg.aim_mode = "hand"
+        for key, card in aim_cards.items():
+            card.set_selected(key == mode)
+        aim_note.config(text=aim_note_text(cfg))
+        players_note.config(text=players_note_text(cfg))
+
+    for icon, title, desc, mode in (
+            ("✋", "Mão na câmera", "Punho mira, abriu atira", "hand"),
+            ("📱", "Celular pistola",
+             "QR no PC · giroscópio mira · toque atira", "phone")):
+        card = preset_card(aim_frame, icon, title, desc,
+                           lambda m=mode: set_aim(m))
+        card.pack(side="left", expand=True, fill="x", padx=4)
+        aim_cards[mode] = card
+    aim_note.pack(anchor="w", padx=32, pady=(0, 4))
+
     label(content, "Quem atira?", size=16, bold=True).pack(
         anchor="w", padx=32, pady=(10, 2))
     presets = tk.Frame(content, bg=BG)
@@ -186,6 +238,8 @@ def show_setup(cfg, returning: bool = False) -> bool:
                          wraplength=820, justify="left")
 
     def set_players(n):
+        if getattr(cfg, "aim_mode", "hand") == "phone":
+            n = 1          # celular pistola é 1 jogador
         cfg.players = n
         for key, card in player_cards.items():
             card.set_selected(key == n)
@@ -200,6 +254,8 @@ def show_setup(cfg, returning: bool = False) -> bool:
         player_cards[n] = card
     players_note.pack(anchor="w", padx=32, pady=(0, 4))
     set_players(2 if getattr(cfg, "players", 1) == 2 else 1)
+    set_aim("phone" if getattr(cfg, "aim_mode", "hand") == "phone"
+            else "hand")
 
     label(content, "Ajuste fino por ação", size=16, bold=True).pack(
         anchor="w", padx=32, pady=(12, 2))
@@ -271,8 +327,9 @@ def show_setup(cfg, returning: bool = False) -> bool:
     label(footer, ("Mira pausada enquanto configura. Salvar volta "
                    "ao jogo sem fechar o programa."
                    if returning else
-                   "Depois do JOGAR: levante a mão da mira, segure um "
-                   "instante pra travar, e abra o RetroBat / Batocera."),
+                   "Depois do JOGAR: levante a mão da mira (ou "
+                   "escaneie o QR do celular pistola) e abra o "
+                   "RetroBat / Batocera."),
           size=12, color=MUTED).pack(pady=(0, 14))
 
     def poll_capture():

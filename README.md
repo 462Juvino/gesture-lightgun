@@ -63,6 +63,39 @@ clica **▶ VOLTAR AO JOGO** — salva, aplica na hora e retoma o jogo,
 sem fechar o programa nem a câmera. Fechar no X também volta ao
 jogo.
 
+### 📱 Celular pistola (v0.19) — sem câmera
+
+Na tela inicial, em **Como você mira?**, escolha **📱 Celular
+pistola** (ou rode com `--aim-mode phone`). Ao clicar **▶ JOGAR**:
+
+1. O navegador do PC abre sozinho uma página com **QR + código da
+   sala** (sala nova e descartável a cada abertura).
+2. Escaneie o QR com o celular: ele abre
+   `controle-celular.html?sala=CODIGO`, você toca em **Ativar
+   sensor**, aponta pro **meio da TV** e toca em **Calibrar
+   centro**.
+3. **Mexer o celular mira** (mouse absoluto, giroscópio), **tocar
+   no botão vermelho atira**, **botão azul recarrega**; tem também
+   Start/Coin na tela do celular. Depois clique na janela do
+   **jogo** (RetroBat/Duck Hunt) e jogue — a preview do programa
+   mostra sala, conexão e onde a mira está (`q` sai, `s`
+   configura, `n` gera sala nova, `c` recalibra o centro).
+
+Como conecta, sem custo e sem conta: a página do QR (host local,
+servida pelo próprio programa em `127.0.0.1`) e o celular se
+encontram pela sinalização gratuita do **PeerJS** e falam direto
+via **WebRTC** — funciona na **mesma rede ou pela internet**. Não
+feche a página do QR enquanto joga (pode deixar atrás do jogo).
+Honesto: sem servidor TURN (pago), redes muito fechadas podem não
+conectar — nesse caso as páginas dizem o erro em vez de fingir.
+Sensibilidade: `--phone-range 35` (graus pra atravessar a tela;
+menor = mais sensível; padrão 50). É **1 jogador**; mão, mouse e
+joystick continuam como sempre nos outros modos, e mouse/joystick
+seguem valendo como fontes extras também no celular pistola.
+**Ainda não testado em celular de verdade** — simulação e testes
+automáticos cobrem sala, mira, tiro/recarga e o servidor local; o
+giroscópio real é o teste do Rafael no Duck Hunt.
+
 ### 🖱🎮 Quem atira? Gesto, mouse ou joystick (v0.14)
 
 A **mira é sempre a mão** na câmera — mas atirar/recarregar/start/coin
@@ -368,7 +401,13 @@ teste no hardware — relatos são bem-vindos nas issues.
    abre sem console preto (`--console` p/ diagnóstico).
    **v0.16:** ▶ JOGAR em rodapé fixo sempre visível,
    conteúdo rolável, janela cabe na tela (não maximizada ok).
-   **v0.18 (esta):** interface profissional desenhada em canvas — gradiente, cards arredondados com sombra, botões pill, toggles, presets visuais e chips; atualização no mesmo visual.
+   **v0.18:** interface profissional desenhada em canvas — gradiente, cards arredondados com sombra, botões pill, toggles, presets visuais e chips; atualização no mesmo visual.
+   **v0.19 (esta):** 📱 celular pistola — opção na tela inicial
+   (Como você mira?): QR/código da sala no navegador, celular
+   conecta via PeerJS/WebRTC grátis (sem Firebase), giroscópio
+   mira o mouse absoluto, toque atira, botão recarrega,
+   Start/Coin na tela; mesma rede ou internet, 1 jogador,
+   mão/mouse/joystick intactos. Não testado em hardware ainda.
    **v0.17:** voltar a configurar sem fechar — botão
    ⚙ CONFIGURAR na preview / tecla S reabre a tela com a mira
    pausada; ▶ VOLTAR AO JOGO salva e retoma.

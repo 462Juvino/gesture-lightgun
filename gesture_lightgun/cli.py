@@ -35,9 +35,20 @@ def build_parser() -> argparse.ArgumentParser:
                         "left/esquerda=só aquela trava e nunca perde "
                         "a mira p/ outra; tecla h na preview "
                         "recalibra/troca na hora")
-    p.add_argument("--aim-mode", choices=["hand", "color"],
+    p.add_argument("--aim-mode", choices=["hand", "color", "phone"],
                    help="mira: hand=mão (padrão), color=objeto colorido "
-                        "segurado na mão (ex.: controle da TV)")
+                        "segurado na mão (ex.: controle da TV), "
+                        "phone=📱 celular pistola (sem câmera: abre "
+                        "página host local com QR, o celular conecta "
+                        "via PeerJS/WebRTC, giroscópio mira, toque "
+                        "atira, botão recarrega; 1 jogador)")
+    p.add_argument("--phone-range", type=float,
+                   help="celular pistola: graus de giro pra atravessar "
+                        "a tela (padrão 50; menor = mais sensível)")
+    p.add_argument("--phone-url",
+                   help="celular pistola: endereço da página do "
+                        "celular (padrão: controle-celular.html no "
+                        "GitHub Pages do RDM; o QR aponta pra cá)")
     p.add_argument("--color",
                    choices=["vermelho", "laranja", "amarelo", "verde",
                             "azul", "rosa"],
@@ -156,6 +167,10 @@ def main(argv: list[str] | None = None) -> int:
         cfg.gestures.recoil_speed = args.recoil_speed
     if args.aim_mode:
         cfg.aim_mode = args.aim_mode
+    if args.phone_range is not None:
+        cfg.phone_range_deg = args.phone_range
+    if args.phone_url:
+        cfg.phone_url = args.phone_url
     if args.color:
         cfg.object_color = args.color
         cfg.color_hsv = None       # preset escolhido manda na amostra
